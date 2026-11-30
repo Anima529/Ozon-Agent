@@ -21,3 +21,19 @@ export async function importProduct(file) {
   }
   return response.json()
 }
+
+/** 为指定导入和 SKU 获取本地规格图，并返回来源记录与预览地址。 */
+export async function prepareSkuAsset(importId, skuId) {
+  const path = `/api/imports/${encodeURIComponent(importId)}/skus/${encodeURIComponent(skuId)}/asset`
+  const response = await fetch(path, { method: 'POST' })
+  if (!response.ok) {
+    let message = `素材准备失败（HTTP ${response.status}）`
+    if (response.headers.get('content-type')?.includes('json')) {
+      const problem = await response.json()
+      message = problem.message || message
+    }
+    throw new Error(message)
+  }
+  const asset = await response.json()
+  return { ...asset, previewUrl: path }
+}

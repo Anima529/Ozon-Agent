@@ -2,8 +2,10 @@
 import { ref } from 'vue'
 import { importProduct } from '../api/imports.js'
 import SkuImage from './SkuImage.vue'
+import LocalSkuAsset from './LocalSkuAsset.vue'
 
 const product = ref(null)
+const importId = ref(null)
 const selected = ref(null)
 const loading = ref(false)
 const error = ref('')
@@ -20,8 +22,10 @@ async function upload(event) {
   error.value = ''
   selected.value = null
   product.value = null
+  importId.value = null
   try {
     const imported = await importProduct(file)
+    importId.value = imported.importId
     product.value = imported.product
   } catch (failure) {
     error.value = failure.message
@@ -82,6 +86,11 @@ async function upload(event) {
             {{ selected.name }}
             <small>SKU {{ selected.skuId }}</small>
           </p>
+          <LocalSkuAsset
+            :key="importId + ':' + selected.skuId"
+            :import-id="importId"
+            :sku-id="selected.skuId"
+          />
         </template>
         <p v-else>选择一个规格，核对对应原图。</p>
       </aside>

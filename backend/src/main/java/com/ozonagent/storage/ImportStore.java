@@ -36,4 +36,14 @@ public class ImportStore {
         Files.write(directory.resolve("source.json"), source);
         return id;
     }
+
+    /**
+     * 根据导入标识定位该次导入的快照根目录，供原文和素材共用。
+     *
+     * @param importId 系统生成的导入标识
+     * @return 对应快照及其素材的目录
+     */
+    public Path directory(UUID importId) {
+        return imports.resolve(importId.toString());
+    }
 }
