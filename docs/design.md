@@ -84,6 +84,8 @@ Java 编排服务控制步骤、校验和恢复。Spring AI 调用多模态推�
 | review | 检查成图，记录问题位置、理由和修订结果。 |
 | storage | 保存和读取任务快照、阶段产物、素材、图片版本及操作记录。 |
 
+商品导入由 `product.controller` 接收文件，`product.service` 解析插件格式。对外响应 ProductImportResponse 归 `product.dto`，商品 Product 与规格 Sku 归 `product.model`。解析插件原始字段的两个辅助 record 仅在解析服务内部使用。后续模块按相同原则随实现划分子包。
+
 ### 工作台接口
 
 | 方法与路径 | 行为 |
