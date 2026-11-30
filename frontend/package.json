@@ -1,0 +1,16 @@
+{
+  "name": "ozon-agent-workbench",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "vue": "3.5.46"
+  },
+  "devDependencies": {
+    "vite": "8.4.0",
+    "@vitejs/plugin-vue": "6.0.11"
+  }
+}
