@@ -37,3 +37,33 @@ export async function prepareSkuAsset(importId, skuId) {
   const asset = await response.json()
   return { ...asset, previewUrl: path }
 }
+
+/**
+ * 准备或读取指定规格的素材清单。查询未准备的规格时返回空值。
+ *
+ * @param {string} importId 采集快照 ID
+ * @param {string} skuId 选定规格的 ID
+ * @param {boolean} prepare 是否执行下载及落盘
+ * @returns {Promise<object|null>} 素材清单和本地预览地址
+ */
+export async function requestMaterialBundle(importId, skuId, prepare) {
+  const skuPath = `/api/imports/${encodeURIComponent(importId)}/skus/${encodeURIComponent(skuId)}`
+  const bundlePath = `${skuPath}/material-bundle`
+  const response = await fetch(bundlePath, { method: prepare ? 'POST' : 'GET' })
+  if (!prepare && response.status === 404) {
+    return null
+  }
+  if (!response.ok) {
+    let message = `素材包读取失败（HTTP ${response.status}）`
+    if (response.headers.get('content-type')?.includes('json')) {
+      const problem = await response.json()
+      message = problem.message || message
+    }
+    throw new Error(message)
+  }
+  return {
+    bundle: await response.json(),
+    originalUrl: `${skuPath}/asset`,
+    candidateBaseUrl: bundlePath,
+  }
+}

@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { importProduct } from '../api/imports.js'
 import SkuImage from './SkuImage.vue'
 import LocalSkuAsset from './LocalSkuAsset.vue'
+import SkuMaterialBundle from './SkuMaterialBundle.vue'
 
 const product = ref(null)
 const importId = ref(null)
@@ -88,6 +89,11 @@ async function upload(event) {
           </p>
           <LocalSkuAsset
             :key="importId + ':' + selected.skuId"
+            :import-id="importId"
+            :sku-id="selected.skuId"
+          />
+          <SkuMaterialBundle
+            :key="'bundle:' + importId + ':' + selected.skuId"
             :import-id="importId"
             :sku-id="selected.skuId"
           />

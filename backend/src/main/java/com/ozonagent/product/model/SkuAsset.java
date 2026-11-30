@@ -1,10 +1,10 @@
 package com.ozonagent.product.model;
 
 /**
- * 本地规格图的来源记录与可复核属性。
+ * 本地图片的来源记录与可复核属性。
  *
  * @param offerId 商品 ID
- * @param skuId 所属规格
+ * @param skuId 采集器标注的所属规格，页面候选图片尚未确认归属时为 null
  * @param sourceField 原始采集文件中的字段位置
  * @param collectedUrl 插件实际采集的地址
  * @param sourceUrl 下载成功的地址

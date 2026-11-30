@@ -1,6 +1,7 @@
 package com.ozonagent.product.service;
 
 import com.ozonagent.product.model.Product;
+import com.ozonagent.product.model.ProductImageSource;
 import com.ozonagent.product.model.Sku;
 import com.ozonagent.product.model.SkuAsset;
 import com.ozonagent.storage.ImportStore;
@@ -89,13 +90,46 @@ public class SkuAssetService {
         if (sku.imageUrl() == null) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "此 SKU 缺少有效规格图。");
         }
+        return saveImage(target, offerId, sku.skuId(), originalSource(sku, index));
+    }
+
+    /**
+     * 从规格记录恢复原始采集地址和实际下载地址。
+     *
+     * @param sku 采集器关联规格图的 SKU
+     * @param index 规格在采集文件中的下标
+     * @return 可追溯到规格列表的原图来源
+     */
+    static ProductImageSource originalSource(Sku sku, int index) {
+        String collectedUrl = sku.thumbnailUrl() == null ? sku.imageUrl() : sku.thumbnailUrl();
+        return new ProductImageSource("skuList[" + index + "]._skuImage", collectedUrl, sku.imageUrl());
+    }
+
+    /**
+     * 将已解码的图片与来源记录一并发布，重复准备时读取已保存的记录。
+     *
+     * @param target 本地图片目录
+     * @param offerId 商品 ID
+     * @param skuId 采集器标注的规格，页面候选传 null
+     * @param source 图片采集和下载信息
+     * @return 已落盘的图片记录
+     * @throws IOException 本地存储不可用
+     */
+    SkuAsset saveImage(Path target, String offerId, String skuId, ProductImageSource source) throws IOException {
+        Path metadata = target.resolve("source.json");
+        if (Files.isRegularFile(metadata)) {
+            return mapper.readValue(metadata.toFile(), SkuAsset.class);
+        }
+        if (source.downloadUrl() == null) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "缺少有效图片地址。");
+        }
         byte[] bytes;
         SkuAsset asset;
         try {
-            bytes = downloader.download(sku.imageUrl());
-            asset = inspect(offerId, sku, index, bytes);
+            bytes = downloader.download(source.downloadUrl());
+            asset = inspect(offerId, skuId, source, bytes);
         } catch (IOException error) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "规格原图获取失败：" + error.getMessage(), error);
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "图片获取失败：" + error.getMessage(), error);
         }
 
         Files.createDirectories(target.getParent());
@@ -116,13 +150,13 @@ public class SkuAssetService {
      * 核对文件格式、像素范围和可解码性，记录采集位置。
      *
      * @param offerId 商品 ID
-     * @param sku 图片对应的 SKU
-     * @param index 原始规格列表下标
+     * @param skuId 采集器关联的 SKU，页面候选暂为空
+     * @param source 图片来源
      * @param bytes 下载的图片原始字节
      * @return 已核验的图片元数据
      * @throws IOException 格式、尺寸或编码无效
      */
-    private SkuAsset inspect(String offerId, Sku sku, int index, byte[] bytes) throws IOException {
+    private SkuAsset inspect(String offerId, String skuId, ProductImageSource source, byte[] bytes) throws IOException {
         try (ImageInputStream input = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
             Iterator<ImageReader> readers = ImageIO.getImageReaders(input);
             if (!readers.hasNext()) {
@@ -138,12 +172,13 @@ public class SkuAssetService {
                 int width = reader.getWidth(0);
                 int height = reader.getHeight(0);
                 if ((long) width * height > 24000000L) {
-                    throw new IOException("规格图超过 2400 万像素。");
+                    throw new IOException("图片超过 2400 万像素。");
                 }
                 reader.read(0);
-                String collectedUrl = sku.thumbnailUrl() == null ? sku.imageUrl() : sku.thumbnailUrl();
-                return new SkuAsset(offerId, sku.skuId(), "skuList[" + index + "]._skuImage",
-                        collectedUrl, sku.imageUrl(), width, height, "image/" + format, digest(bytes));
+                return new SkuAsset(
+                        offerId, skuId, source.field(), source.collectedUrl(),
+                        source.downloadUrl(), width, height, "image/" + format, digest(bytes)
+                );
             } finally {
                 reader.dispose();
             }

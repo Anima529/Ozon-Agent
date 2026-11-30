@@ -36,8 +36,17 @@ npm run dev
 
 接口为 `POST /api/imports/{importId}/skus/{skuId}/asset`（准备）和同路径的 `GET`（读取图片）。素材保存在运行目录的 `imports/{importId}/assets/{skuId的SHA-256}/` 下，`image` 为原始字节，`source.json` 为来源记录。当前支持阿里 CDN 的 HTTPS JPEG、PNG 规格图，单图上限 16 MiB、2400 万像素。
 
+### 准备 SKU 素材包
+
+选定规格后点击“准备 SKU 素材包”。后端保存对应规格原图，并从 `images` 和 `detailImages` 提取候选。页面中与任一已知规格图匹配的地址会从候选中排除，同图的已知缩略图与原图地址按一张处理。其他图片保留为待核对候选，可按采集字段打开本地原图。准备失败的图片显示具体原因，点击“重试未获取的图片”时复用已保存文件。
+
+- `POST /api/imports/{importId}/skus/{skuId}/material-bundle` 下载素材并保存清单，同路径 `GET` 读取最近一次保存的清单。
+- `GET /api/imports/{importId}/skus/{skuId}/material-bundle/{materialId}` 打开清单中的本地候选图。
+- 每个 SKU 的清单保存在运行目录的 `imports/{importId}/material-bundles/{skuId的SHA-256}/manifest.json`。同次导入的成功候选图片及来源记录保存在 `imports/{importId}/page-assets/{materialId}/`，切换规格时可复用文件。
+
 ### 开发文档
 
 - [开发计划与现场修改练习](docs/development-plan.md)
+- [Ozon 套图参考分析与样本核对](docs/ozon-reference-analysis.md)
 - [仓库开发约定](AGENTS.md)
 - [.env.example](.env.example) 列出后续服务端模型接入使用的环境变量。当前健康检查无需凭证。
