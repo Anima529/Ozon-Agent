@@ -44,9 +44,23 @@ npm run dev
 - `GET /api/imports/{importId}/skus/{skuId}/material-bundle/{materialId}` 打开清单中的本地候选图。
 - 每个 SKU 的清单保存在运行目录的 `imports/{importId}/material-bundles/{skuId的SHA-256}/manifest.json`。同次导入的成功候选图片及来源记录保存在 `imports/{importId}/page-assets/{materialId}/`，切换规格时可复用文件。
 
+### 提取商品事实
+
+选款后，在「商品事实」区点击「提取文字事实」，可看到规格原文、明确的组合项、页面材质和待核实尺寸。每条记录保留原始字段与证据。规格名里的长度会保留为证据线索，须确认测量对象后才可写入尺寸图。
+
+准备素材包后点击「多模态分析」，后端通过 Spring AI 调用 NervGate。按项目根目录的 `.env.example` 配置本地 `.env`，或设置 `REASONING_BASE_URL`、`REASONING_API_KEY`、`REASONING_MODEL` 环境变量。默认示例模型为 `gpt-6.2-sol`。按当前 SKU 原图、连续详情图和其他页面图的顺序准备图片，只把缺少观察的图依次分批发送给模型。每批默认最多 4 张和 12 MiB 原始图片数据，张数上限可通过 `ozon.analysis.max-images-per-request`（1–12）调整。单张超出字节上限的候选图会计入未发送数。
+
+每张图的独立观察保存在运行目录的 `analysis-cache/images/`。图片实际内容、媒体类型、模型服务与提示词相同时，即使切换 SKU 或改变图片在批次中的顺序，也能复用该图的观察。一次请求中断后，重新点击「多模态分析」会继续处理缺少观察的图。旧版按批次生成的报告仍可查看，首次新版分析会建立单图缓存。
+
+视觉请求在后端日志中按模型、图片数、耗时和异常类型诊断。页面分别提示等待超时、无法建立连接、连接中断或供应商返回的 HTTP 状态。
+
+页面先显示文字事实及缓存命中项，随后每批成功落盘即更新已完成张数和视觉观察。同一张图的观察归在一组，组标题显示「复用结果」或「本轮识别」。点击缩略图或图片名称可打开原图，每条观察保留对应的图中位置。共用页面图的观察仍需确认适用款式，规格和套装组成继续以当前 SKU 的文字证据为依据。
+
+`POST /api/imports/{importId}/skus/{skuId}/analysis` 提取文字事实，附加 `?vision=true` 可同步读取视觉报告。工作台使用 `POST /api/imports/{importId}/skus/{skuId}/analysis/stream`，通过 SSE 读取分批结果。`GET /api/imports/{importId}/skus/{skuId}/analysis` 读取最近一次成功结果。完整报告保存在运行目录的 `imports/{importId}/analysis/{skuId的SHA-256}/facts.json`。模型输出的观察保留为待核实，供用户对照原图，文字提取可独立运行。
+
 ### 开发文档
 
 - [开发计划与现场修改练习](docs/development-plan.md)
 - [Ozon 套图参考分析与样本核对](docs/ozon-reference-analysis.md)
 - [仓库开发约定](AGENTS.md)
-- [.env.example](.env.example) 列出后续服务端模型接入使用的环境变量。当前健康检查无需凭证。
+- [.env.example](.env.example) 列出服务端推理与生图配置。

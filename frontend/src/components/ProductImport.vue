@@ -4,6 +4,7 @@ import { importProduct } from '../api/imports.js'
 import SkuImage from './SkuImage.vue'
 import LocalSkuAsset from './LocalSkuAsset.vue'
 import SkuMaterialBundle from './SkuMaterialBundle.vue'
+import SkuAnalysis from './SkuAnalysis.vue'
 
 const product = ref(null)
 const importId = ref(null)
@@ -101,6 +102,12 @@ async function upload(event) {
         <p v-else>选择一个规格，核对对应原图。</p>
       </aside>
     </div>
+    <SkuAnalysis
+      v-if="selected"
+      :key="'analysis:' + importId + ':' + selected.skuId"
+      :import-id="importId"
+      :sku-id="selected.skuId"
+    />
   </section>
 </template>
 
