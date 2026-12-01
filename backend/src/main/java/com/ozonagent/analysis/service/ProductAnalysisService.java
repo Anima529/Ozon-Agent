@@ -27,6 +27,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -137,7 +138,7 @@ public class ProductAnalysisService {
             );
         }
         List<ProductFact> facts = new ArrayList<>(text);
-        appendObservations(facts, visual.findings(), sku.skuId());
+        appendObservations(facts, visual.findings(), sku);
         return new ProductAnalysis(
                 offerId, sku.skuId(), sku.name(), visual.model(), visual.analyzedAssetIds(), visual.totalImageCount(),
                 visual.omittedCount(), visual.batchCount(), null, visual.reusedAssetIds(), List.copyOf(facts)
@@ -145,11 +146,11 @@ public class ProductAnalysisService {
     }
 
     /**
-     * 恢复当前规格最近一次保存的报告。页面加载只读文件。
+     * 恢复已保存观察，并用当前规则重新提取本地原文。升级后的报告可继续复用原视觉结果。
      *
      * @param importId 导入记录标识
      * @param skuId 选定规格标识
-     * @return 已保存的商品理解报告
+     * @return 保留原图片观察和进度的商品理解报告
      * @throws IOException 无法读取报告文件
      */
     public ProductAnalysis read(UUID importId, String skuId) throws IOException {
@@ -157,7 +158,40 @@ public class ProductAnalysisService {
         if (!Files.isRegularFile(report)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "该规格尚未提取商品事实。");
         }
-        return mapper.readValue(report.toFile(), ProductAnalysis.class);
+        ProductAnalysis saved = mapper.readValue(report.toFile(), ProductAnalysis.class);
+        Path snapshot = imports.directory(importId).resolve("source.json");
+        if (!Files.isRegularFile(snapshot) || !skuId.equals(saved.skuId())) {
+            return saved;
+        }
+        byte[] original = Files.readAllBytes(snapshot);
+        Product product = parser.parse(original);
+        int skuIndex = findSkuIndex(product.skus(), skuId);
+        Sku sku = product.skus().get(skuIndex);
+        Map<String, ProductFact> refreshed = new LinkedHashMap<>();
+        for (ProductFact fact : textFacts.extract(mapper.readTree(original), skuIndex, skuId)) {
+            refreshed.put(fact.id(), fact);
+        }
+        for (ProductFact fact : saved.facts()) {
+            ProductFact current = refreshed.get(fact.id());
+            if (current == null || preservesReviewedDimension(fact, current)) {
+                refreshed.put(fact.id(), SkuVisualEvidence.qualify(fact, skuId, sku.name()));
+            }
+        }
+        return new ProductAnalysis(saved.offerId(), skuId, sku.name(), saved.reasoningModel(), saved.analyzedAssetIds(),
+                saved.totalVisionImageCount(), saved.omittedImageCount(), saved.visionBatchCount(),
+                saved.reusedVisionBatchCount(), saved.reusedVisionAssetIds(), List.copyOf(refreshed.values()));
+    }
+
+    /**
+     * 保留旧报告中已有出处的本体测量值，若现有原文出现冲突则采用新状态。
+     *
+     * @param previous 报告保存的事实
+     * @param current 重新读取原文得到的对应事实
+     * @return 原文仍缺该尺寸而旧报告已有已确认尺寸时为 true
+     */
+    private boolean preservesReviewedDimension(ProductFact previous, ProductFact current) {
+        return "product-dimensions".equals(previous.id()) && previous.status() == FactStatus.CONFIRMED
+                && current.status() == FactStatus.MISSING;
     }
 
     /**
@@ -206,13 +240,13 @@ public class ProductAnalysisService {
     }
 
     /**
-     * 将单图观察记录为待核实项。页面图的观察保留未确认的款式归属。
+     * 保留单图观察，按选定规格核对可见特征的证据资格。
      *
      * @param facts 写入当前报告的事实列表
      * @param findings 模型返回且引用已验证的观察
-     * @param skuId 本次分析选择的规格
+     * @param sku 本次分析选择的规格
      */
-    private void appendObservations(List<ProductFact> facts, List<VisionFinding> findings, String skuId) {
+    private void appendObservations(List<ProductFact> facts, List<VisionFinding> findings, Sku sku) {
         Map<String, Integer> observationCounts = new HashMap<>();
         for (VisionFinding finding : findings) {
             int index = observationCounts.merge(finding.assetId(), 1, Integer::sum);
@@ -221,10 +255,11 @@ public class ProductAnalysisService {
             boolean skuImage = "sku".equals(finding.assetId());
             String reason = skuImage ? "规格图观察，需核对图中对象和标注。"
                     : "共用页面图观察，需核对是否适用于当前规格。";
-            facts.add(new ProductFact(
+            ProductFact fact = new ProductFact(
                     "vision-" + finding.assetId() + "-" + index, observation.attribute(), observation.value(), observation.unit(),
-                    skuImage ? skuId : null, observation.subject(), FactStatus.MISSING, List.of(evidence), reason
-            ));
+                    skuImage ? sku.skuId() : null, observation.subject(), FactStatus.MISSING, List.of(evidence), reason
+            );
+            facts.add(SkuVisualEvidence.qualify(fact, sku.skuId(), sku.name()));
         }
     }
 

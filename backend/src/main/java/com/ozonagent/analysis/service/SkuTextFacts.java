@@ -4,6 +4,7 @@ import com.ozonagent.analysis.model.FactEvidence;
 import com.ozonagent.analysis.model.FactStatus;
 import com.ozonagent.analysis.model.ProductFact;
 import org.springframework.stereotype.Component;
+import org.springframework.web.util.HtmlUtils;
 import tools.jackson.databind.JsonNode;
 
 import java.util.ArrayList;
@@ -17,8 +18,10 @@ import java.util.regex.Pattern;
 @Component
 public class SkuTextFacts {
     private static final Pattern MATERIAL = Pattern.compile("(?m)^\\h*材质\\h*[:：]\\h*(\\S[^\\r\\n]*)");
-    private static final Pattern DIMENSION_IN_NAME = Pattern.compile(
-            "\\d+(?:\\.\\d+)?\\s*(?:mm|cm|毫米|厘米)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern CATEGORY = fieldPattern("产品类别|产品类型|商品类型");
+    private static final Pattern USE = fieldPattern("用途|主要用途|使用方式|适用类型|适用对象");
+    private static final Pattern SCENE = fieldPattern("适用场景|使用场景|空间");
+    private static final Pattern SKU_USE = Pattern.compile("[(（]([^()（）\\r\\n]+?用)[)）]");
 
     /**
      * 读取当前规格名称、组合项及商品属性，尺寸未核实时保留缺口。
@@ -38,6 +41,7 @@ public class SkuTextFacts {
         }
         String reference = "skuList[" + skuIndex + "]." + field;
         FactEvidence skuEvidence = new FactEvidence(reference, skuName, null);
+        skuName = HtmlUtils.htmlUnescape(skuName);
         List<ProductFact> facts = new ArrayList<>();
         facts.add(new ProductFact(
                 "sku-name", "规格名称", skuName, null, skuId, "规格", FactStatus.CONFIRMED,
@@ -55,17 +59,80 @@ public class SkuTextFacts {
                 ));
             }
         }
-        addMaterial(source.path("description").asString(""), facts);
-
-        boolean sizeInName = DIMENSION_IN_NAME.matcher(skuName).find();
-        String dimensionReason = sizeInName
-                ? "规格名称含长度字样，需确认测量对象及起止位置。"
-                : "需核实选定 SKU 对应的商品本体尺寸。";
-        facts.add(new ProductFact(
-                "product-dimensions", "本体尺寸", null, null, skuId, "商品本体", FactStatus.MISSING,
-                sizeInName ? List.of(skuEvidence) : List.of(), dimensionReason
-        ));
+        String description = source.path("description").asString("");
+        addMaterial(description, facts);
+        facts.add(SkuDimensions.extract(skuName, description, skuId, skuEvidence));
+        addUseFacts(source, description, skuName, skuId, skuEvidence, facts);
         return facts;
+    }
+
+    /**
+     * 提取商品类别和明确的适用描述。规格名的用途绑定当前款，页面字段只表示商品级语境。
+     *
+     * @param source 采集快照
+     * @param description 页面原始属性
+     * @param skuName 解码后的当前规格名
+     * @param skuId 当前规格标识
+     * @param skuEvidence 含完整原文的规格字段证据
+     * @param facts 当前报告的文字事实列表
+     */
+    private void addUseFacts(JsonNode source, String description, String skuName, String skuId,
+                             FactEvidence skuEvidence, List<ProductFact> facts) {
+        addPageField(CATEGORY, description, "product-category", "产品类别", facts);
+        addPageField(USE, description, "product-use", "适用用途", facts);
+        addPageField(SCENE, description, "product-scene", "适用场景", facts);
+
+        Matcher useInSku = SKU_USE.matcher(skuName);
+        if (useInSku.find()) {
+            facts.add(new ProductFact("sku-use", "规格用途", useInSku.group(1), null, skuId, "当前规格",
+                    FactStatus.CONFIRMED, List.of(skuEvidence), null));
+        }
+        String title = source.path("productName").asString("");
+        if (!title.isBlank()) {
+            facts.add(new ProductFact("product-title", "商品名称", HtmlUtils.htmlUnescape(title), null, null, "商品标题",
+                    FactStatus.CONFIRMED, List.of(new FactEvidence("productName", title, null)), null));
+        }
+    }
+
+    /**
+     * 收集带标签的页面适用描述。保留原文作为证据，去除场景字段末尾纯数字项等采集噪声。
+     *
+     * @param field 可提取的原始字段名
+     * @param description 页面原始文本
+     * @param id 本地事实 ID
+     * @param attribute 工作台的字段名
+     * @param facts 当前报告的文字事实列表
+     */
+    private void addPageField(Pattern field, String description, String id, String attribute, List<ProductFact> facts) {
+        Map<String, FactEvidence> values = new LinkedHashMap<>();
+        Matcher matches = field.matcher(description);
+        while (matches.find()) {
+            List<String> phrases = new ArrayList<>();
+            for (String part : matches.group(1).split("[,，、]")) {
+                String phrase = part.strip();
+                if (!phrase.isBlank() && !phrase.matches("[0-9]+")) {
+                    phrases.add(phrase);
+                }
+            }
+            if (!phrases.isEmpty()) {
+                String value = String.join("、", phrases);
+                values.putIfAbsent(value, new FactEvidence("description", matches.group().strip(), null));
+            }
+        }
+        if (!values.isEmpty()) {
+            facts.add(new ProductFact(id, attribute, String.join("；", values.keySet()), null, null, "页面商品属性",
+                    FactStatus.CONFIRMED, List.copyOf(values.values()), null));
+        }
+    }
+
+    /**
+     * 构造只匹配整行商品属性标签的模式，避免从其他字段或句子串取内容。
+     *
+     * @param labels 可接受的属性名称
+     * @return 获取冒号后原始属性值的模式
+     */
+    private static Pattern fieldPattern(String labels) {
+        return Pattern.compile("(?m)^\\h*(?:" + labels + ")\\h*[:：]\\h*(\\S[^\\r\\n]*)");
     }
 
     /**

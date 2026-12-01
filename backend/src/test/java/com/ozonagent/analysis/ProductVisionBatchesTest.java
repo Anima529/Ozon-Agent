@@ -9,6 +9,7 @@ import com.ozonagent.analysis.service.ProductVisionClient;
 import com.ozonagent.product.model.ProductImageSource;
 import com.ozonagent.product.model.SkuAsset;
 import com.ozonagent.product.model.SkuMaterial;
+import com.ozonagent.reasoning.NervGateReasoningClient;
 import com.ozonagent.storage.VisionImageCache;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -156,7 +157,7 @@ class ProductVisionBatchesTest {
          * @throws IOException 提示词资源不可读
          */
         private StubVision(ObjectMapper mapper, String model, boolean failSecond) throws IOException {
-            super(mapper, "", "", model);
+            super(mapper, new NervGateReasoningClient("", "", model));
             this.model = model;
             this.failSecond = failSecond;
         }

@@ -2,22 +2,10 @@ package com.ozonagent.analysis.service;
 
 import com.ozonagent.analysis.model.ImageObservation;
 import com.ozonagent.analysis.model.VisionImage;
-import com.openai.errors.OpenAIException;
-import com.openai.errors.OpenAIInvalidDataException;
-import com.openai.errors.OpenAIIoException;
-import com.openai.errors.OpenAIServiceException;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.ai.chat.messages.SystemMessage;
-import org.springframework.ai.chat.messages.UserMessage;
-import org.springframework.ai.chat.prompt.Prompt;
+import com.ozonagent.reasoning.NervGateReasoningClient;
 import org.springframework.ai.content.Media;
-import org.springframework.ai.openai.OpenAiChatModel;
-import org.springframework.ai.openai.OpenAiChatOptions;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.FileSystemResource;
-import org.springframework.core.NestedExceptionUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.util.MimeType;
@@ -26,11 +14,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
-import java.io.InterruptedIOException;
-import java.net.ConnectException;
-import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -38,46 +22,25 @@ import java.util.List;
 /** 通过 Spring AI 调用 NervGate 的 Chat Completions 视觉接口。 */
 @Component
 public class ProductVisionClient {
-    private static final Logger LOGGER = LoggerFactory.getLogger(ProductVisionClient.class);
-    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(90);
     private final ObjectMapper mapper;
-    private final String baseUrl;
-    private final String model;
+    private final NervGateReasoningClient reasoning;
     private final String instructions;
-    private final OpenAiChatModel chatModel;
 
     /**
      * 从运行配置创建视觉客户端。缺少配置时仍可使用本地文字提取。
      *
      * @param mapper 结构化输出解析器
-     * @param baseUrl NervGate 接口地址，含 /v1
-     * @param apiKey 服务凭证
-     * @param model 用于分析规格图和详情图的模型 ID
+     * @param reasoning 共用的 NervGate 推理客户端
      * @throws IOException 提示词资源无法读取
      */
     public ProductVisionClient(
             ObjectMapper mapper,
-            @Value("${REASONING_BASE_URL:}") String baseUrl,
-            @Value("${REASONING_API_KEY:}") String apiKey,
-            @Value("${REASONING_MODEL:}") String model
+            NervGateReasoningClient reasoning
     ) throws IOException {
         this.mapper = mapper;
-        this.baseUrl = baseUrl;
-        this.model = model;
+        this.reasoning = reasoning;
         this.instructions = new ClassPathResource("prompts/product-vision.txt")
                 .getContentAsString(StandardCharsets.UTF_8);
-        if (baseUrl.isBlank() || apiKey.isBlank() || model.isBlank()) {
-            this.chatModel = null;
-        } else {
-            OpenAiChatOptions options = OpenAiChatOptions.builder()
-                    .baseUrl(baseUrl)
-                    .apiKey(apiKey)
-                    .model(model)
-                    .maxRetries(0)
-                    .timeout(REQUEST_TIMEOUT)
-                    .build();
-            this.chatModel = OpenAiChatModel.builder().options(options).build();
-        }
     }
 
     /** 视觉模型响应根对象，包含每张输入图的观察。 */
@@ -104,7 +67,7 @@ public class ProductVisionClient {
      * @return 模型 ID，客户端未配置时返回 null
      */
     public String configuredModel() {
-        return chatModel == null ? null : model;
+        return reasoning.configuredModel();
     }
 
     /**
@@ -113,7 +76,7 @@ public class ProductVisionClient {
      * @return 当前视觉请求配置，可参与生成缓存摘要
      */
     public List<String> cacheSettings() {
-        return List.of(baseUrl, model, instructions);
+        return List.of(reasoning.baseUrl(), reasoning.model(), instructions);
     }
 
     /**
@@ -123,7 +86,7 @@ public class ProductVisionClient {
      * @return 按附件顺序排列的各图观察
      */
     public List<List<ImageObservation>> analyze(List<VisionImage> images) {
-        if (chatModel == null) {
+        if (reasoning.configuredModel() == null) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "视觉推理接口尚未配置。");
         }
         List<Media> media = new ArrayList<>();
@@ -134,69 +97,16 @@ public class ProductVisionClient {
         String userText = "共 " + images.size() + " 张输入图。按附件顺序从 1 编号，每张图单独给出观察。";
 
         try {
-            return checkedResponse(request(userText, media), images.size());
+            return checkedResponse(reasoning.complete("视觉", instructions, userText, media), images.size());
         } catch (IllegalArgumentException error) {
             String correction = "\n上次结构校验失败：" + error.getMessage() + "。请重答完整 JSON。";
             try {
-                return checkedResponse(request(userText + correction, media), images.size());
+                return checkedResponse(reasoning.complete("视觉", instructions, userText + correction, media), images.size());
             } catch (IllegalArgumentException repeated) {
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                         "视觉模型两次返回无效结构或引用：" + repeated.getMessage());
             }
         }
-    }
-
-    /**
-     * 发送一次视觉请求，仅对外返回可诊断的错误状态。
-     *
-     * @param userText 文字证据及附件位置说明
-     * @param media 已保存的本地图片资源
-     * @return 模型输出文本
-     */
-    private String request(String userText, List<Media> media) {
-        UserMessage input = UserMessage.builder().text(userText).media(media).build();
-        Prompt prompt = new Prompt(List.of(new SystemMessage(instructions), input));
-        long start = System.nanoTime();
-        try {
-            return chatModel.call(prompt).getResult().getOutput().getText();
-        } catch (OpenAIServiceException error) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
-                    "NervGate 视觉请求失败（HTTP " + error.statusCode() + "）。");
-        } catch (OpenAIInvalidDataException error) {
-            logFailure(error, media.size(), start);
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "NervGate 返回了无法读取的接口响应。");
-        } catch (OpenAIIoException error) {
-            Throwable cause = logFailure(error, media.size(), start);
-            if (cause instanceof InterruptedIOException) {
-                throw new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT,
-                        "等待 NervGate 返回视觉结果超时（本地超时设置 " + REQUEST_TIMEOUT.toSeconds() + " 秒）。");
-            }
-            if (cause instanceof UnknownHostException || cause instanceof ConnectException) {
-                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "本机无法连接 NervGate，请检查网络或代理。");
-            }
-            long elapsedSeconds = Duration.ofNanos(System.nanoTime() - start).toSeconds();
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
-                    "等待约 " + elapsedSeconds + " 秒后与 NervGate 的连接中断，未收到完整响应。");
-        } catch (OpenAIException error) {
-            logFailure(error, media.size(), start);
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "NervGate 视觉请求未正常完成，请查看后端日志。");
-        }
-    }
-
-    /**
-     * 记录足以区分连接、超时和响应解析问题的字段，省略凭证及请求和响应正文。
-     *
-     * @param error SDK 报出的异常
-     * @param imageCount 当前请求的图片数
-     * @param start 本次请求开始时的纳秒计时
-     * @return 诊断使用的最深层异常
-     */
-    private Throwable logFailure(OpenAIException error, int imageCount, long start) {
-        Throwable cause = NestedExceptionUtils.getMostSpecificCause(error);
-        long elapsed = Duration.ofNanos(System.nanoTime() - start).toMillis();
-        LOGGER.warn("NervGate vision failed: model={}, images={}, elapsedMs={}, errorType={}, causeType={}",
-                model, imageCount, elapsed, error.getClass().getSimpleName(), cause.getClass().getSimpleName());
-        return cause;
     }
 
     /**

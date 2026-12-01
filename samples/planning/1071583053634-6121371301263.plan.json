@@ -1,0 +1,90 @@
+{
+  "offerId": "1071583053634",
+  "skuId": "6121371301263",
+  "skuName": "圣诞花环高脚杯;透明",
+  "reasoningModel": "gpt-6.2-sol",
+  "images": [
+    {
+      "imageId": "image-1",
+      "type": "MAIN",
+      "objective": "展示所选透明款的完整外观",
+      "composition": "杯身、杯脚和杯底完整居中，使用浅灰纯色背景衬托透明轮廓，保留原图中的花环外观，顶部留出标题区。",
+      "sourceMode": "REFERENCE_GENERATION",
+      "materialId": "sku",
+      "copy": [
+        {
+          "factId": "sku-name",
+          "text": "Прозрачный бокал с рождественским венком"
+        }
+      ]
+    },
+    {
+      "imageId": "image-2",
+      "type": "SELLING_POINT",
+      "objective": "标明页面已确认的玻璃材质",
+      "composition": "沿用浅灰背景，将原图中的杯体置于右侧，左侧留白放置材质标题，标题字号与主图一致。",
+      "sourceMode": "ORIGINAL_LAYOUT",
+      "materialId": "sku",
+      "copy": [
+        {
+          "factId": "product-material",
+          "text": "Боросиликатное стекло"
+        }
+      ]
+    }
+  ],
+  "omissions": [
+    {
+      "type": "DETAIL",
+      "reason": "花环款式已由主图呈现，现有事实未提供其他可单独展示的局部信息。"
+    },
+    {
+      "type": "FUNCTION",
+      "reason": "缺少可核实的功能事实。"
+    },
+    {
+      "type": "DIMENSION",
+      "reason": "缺少可核实的杯体尺寸。"
+    },
+    {
+      "type": "SCENE",
+      "reason": "已核实的款式与材质均有对应画面，场景图会重复现有信息。"
+    }
+  ],
+  "facts": [
+    {
+      "id": "sku-name",
+      "attribute": "规格名称",
+      "value": "圣诞花环高脚杯;透明",
+      "unit": null,
+      "skuId": "6121371301263",
+      "subject": "规格",
+      "status": "CONFIRMED",
+      "evidence": [
+        {
+          "reference": "skuList[0].name",
+          "excerpt": "圣诞花环高脚杯;透明",
+          "position": null
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "product-material",
+      "attribute": "页面材质",
+      "value": "高硼硅玻璃",
+      "unit": null,
+      "skuId": null,
+      "subject": "页面商品属性",
+      "status": "CONFIRMED",
+      "evidence": [
+        {
+          "reference": "description",
+          "excerpt": "材质: 高硼硅玻璃",
+          "position": null
+        }
+      ],
+      "reason": null
+    }
+  ]
+}

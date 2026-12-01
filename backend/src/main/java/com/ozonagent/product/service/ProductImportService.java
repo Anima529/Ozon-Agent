@@ -7,6 +7,7 @@ import com.ozonagent.product.model.ProductImageSource;
 import com.ozonagent.product.model.ProductSnapshot;
 import com.ozonagent.product.model.Sku;
 import org.springframework.stereotype.Service;
+import org.springframework.web.util.HtmlUtils;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -142,7 +143,7 @@ public class ProductImportService {
             String thumbnailUrl = originalUrl != null && !originalUrl.equals(collectedUrl)
                     ? collectedUrl
                     : null;
-            skus.add(new Sku(id, name, originalUrl, thumbnailUrl));
+            skus.add(new Sku(id, HtmlUtils.htmlUnescape(name), originalUrl, thumbnailUrl));
         }
         return new Product(
                 product.offerId(),

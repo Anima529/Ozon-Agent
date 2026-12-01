@@ -12,6 +12,7 @@ import com.ozonagent.product.service.ProductImportService;
 import com.ozonagent.product.service.SkuAssetService;
 import com.ozonagent.product.service.SkuImageDownloader;
 import com.ozonagent.product.service.SkuMaterialBundleService;
+import com.ozonagent.reasoning.NervGateReasoningClient;
 import com.ozonagent.storage.ImportStore;
 import com.ozonagent.storage.VisionImageCache;
 import org.junit.jupiter.api.Test;
@@ -57,7 +58,7 @@ class ProductAnalysisTest {
         ProductImportService parser = new ProductImportService(mapper);
         SkuAssetService assets = new SkuAssetService(store, parser, new SkuImageDownloader(), mapper);
         SkuMaterialBundleService bundles = new SkuMaterialBundleService(store, parser, assets, mapper);
-        ProductVisionClient disabled = new ProductVisionClient(mapper, "", "", "");
+        ProductVisionClient disabled = new ProductVisionClient(mapper, new NervGateReasoningClient("", "", ""));
         ProductVisionBatches vision = new ProductVisionBatches(
                 disabled, new VisionImageCache(runs.toString(), mapper), mapper, 4
         );

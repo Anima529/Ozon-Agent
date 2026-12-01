@@ -5,6 +5,7 @@ import SkuImage from './SkuImage.vue'
 import LocalSkuAsset from './LocalSkuAsset.vue'
 import SkuMaterialBundle from './SkuMaterialBundle.vue'
 import SkuAnalysis from './SkuAnalysis.vue'
+import SkuPlan from './SkuPlan.vue'
 
 const product = ref(null)
 const importId = ref(null)
@@ -105,6 +106,12 @@ async function upload(event) {
     <SkuAnalysis
       v-if="selected"
       :key="'analysis:' + importId + ':' + selected.skuId"
+      :import-id="importId"
+      :sku-id="selected.skuId"
+    />
+    <SkuPlan
+      v-if="selected"
+      :key="'plan:' + importId + ':' + selected.skuId"
       :import-id="importId"
       :sku-id="selected.skuId"
     />
