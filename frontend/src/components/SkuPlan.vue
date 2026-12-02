@@ -4,6 +4,10 @@ import { requestImagePlan } from '../api/planning.js'
 import SkuGeneration from './SkuGeneration.vue'
 
 const props = defineProps({
+  stage: {
+    type: String,
+    required: true,
+  },
   importId: {
     type: String,
     required: true,
@@ -15,6 +19,7 @@ const props = defineProps({
 })
 
 const result = ref(null)
+defineEmits(['plan'])
 const pending = ref(null)
 const error = ref('')
 const generationKey = ref(0)
@@ -98,7 +103,7 @@ onMounted(restorePlan)
 </script>
 
 <template>
-  <section class="planning">
+  <section v-show="stage === 'plan'" class="planning work-panel">
     <h3>套图规划</h3>
     <p>准备 SKU 素材包并提取商品事实后，即可规划每张图的俄语文案和素材。</p>
     <button type="button" :disabled="Boolean(pending)" @click="loadPlan('create')">
@@ -110,39 +115,44 @@ onMounted(restorePlan)
     <p v-if="error" role="alert">{{ error }}</p>
     <template v-if="result">
       <p>{{ result.plan.reasoningModel }} · 已规划 {{ result.plan.images.length }} 张</p>
-      <article v-for="image in result.plan.images" :key="image.imageId" class="planned-image">
-        <h4>{{ imageTypeLabels.get(image.type) ?? image.type }}</h4>
-        <p v-if="image.covers?.length">
-          同时覆盖 {{ coverageLabels(image.covers) }}
-        </p>
-        <p>{{ image.objective }}</p>
-        <p>{{ image.composition }}</p>
-        <p>
-          <a :href="materialUrl(image.materialId)" target="_blank" rel="noreferrer">
-            {{ image.materialId === 'sku' ? '查看规格原图' : '查看素材 ' + image.materialId }}
-          </a>
-        </p>
-        <ul class="captions">
-          <li v-for="(caption, index) in image.copy" :key="index">
-            <strong v-if="caption.text" lang="ru">{{ caption.text }}</strong>
-            <details v-if="factsById.has(caption.factId)">
-              <summary>
-                来源 · {{ factsById.get(caption.factId).attribute }}
-                <span v-if="factsById.get(caption.factId).status === 'OBSERVED'"> · 模型识别</span>
-              </summary>
-              <ul>
-                <li v-for="(source, sourceIndex) in factsById.get(caption.factId).evidence" :key="sourceIndex">
-                  <a v-if="source.position" :href="materialUrl(source.reference)" target="_blank" rel="noreferrer">
-                    {{ source.reference }} · {{ source.position }}
-                  </a>
-                  <code v-else>{{ source.reference }}</code>
-                  <span> · {{ source.excerpt }}</span>
-                </li>
-              </ul>
-            </details>
-          </li>
-        </ul>
-      </article>
+      <div class="plan-grid">
+        <article v-for="(image, index) in result.plan.images" :key="image.imageId" class="planned-image">
+          <div class="plan-card-title">
+            <span aria-hidden="true">{{ String(index + 1).padStart(2, '0') }}</span>
+            <h4>{{ imageTypeLabels.get(image.type) ?? image.type }}</h4>
+          </div>
+          <p v-if="image.covers?.length">
+            同时覆盖 {{ coverageLabels(image.covers) }}
+          </p>
+          <p>{{ image.objective }}</p>
+          <p>{{ image.composition }}</p>
+          <p>
+            <a :href="materialUrl(image.materialId)" target="_blank" rel="noreferrer">
+              {{ image.materialId === 'sku' ? '查看规格原图' : '查看素材 ' + image.materialId }}
+            </a>
+          </p>
+          <ul class="captions">
+            <li v-for="(caption, index) in image.copy" :key="index">
+              <strong v-if="caption.text" lang="ru">{{ caption.text }}</strong>
+              <details v-if="factsById.has(caption.factId)">
+                <summary>
+                  来源 · {{ factsById.get(caption.factId).attribute }}
+                  <span v-if="factsById.get(caption.factId).status === 'OBSERVED'"> · 模型识别</span>
+                </summary>
+                <ul>
+                  <li v-for="(source, sourceIndex) in factsById.get(caption.factId).evidence" :key="sourceIndex">
+                    <a v-if="source.position" :href="materialUrl(source.reference)" target="_blank" rel="noreferrer">
+                      {{ source.reference }} · {{ source.position }}
+                    </a>
+                    <code v-else>{{ source.reference }}</code>
+                    <span> · {{ source.excerpt }}</span>
+                  </li>
+                </ul>
+              </details>
+            </li>
+          </ul>
+        </article>
+      </div>
       <section v-if="result.plan.omissions.length" class="omissions">
         <h4>省略的图型</h4>
         <ul>
@@ -153,7 +163,13 @@ onMounted(restorePlan)
       </section>
     </template>
   </section>
-  <SkuGeneration v-if="result" :key="generationKey" :sku-path="result.skuPath" :images="result.plan.images" />
+  <SkuGeneration v-if="result" v-show="stage === 'output'" :key="generationKey" :sku-path="result.skuPath" :images="result.plan.images" />
+  <section v-else-if="stage === 'output'" class="work-panel">
+    <h3>套图生成</h3>
+    <p v-if="pending" role="status">正在读取套图计划…</p>
+    <p v-else>生成套图计划后，可在这里查看成图与质检结果。</p>
+    <button type="button" @click="$emit('plan')">前往套图规划 →</button>
+  </section>
 </template>
 
 <style scoped>

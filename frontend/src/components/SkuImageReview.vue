@@ -26,7 +26,7 @@ const categoryLabels = {
 </script>
 
 <template>
-  <section class="image-review" aria-label="成图质检">
+  <section class="image-review" :data-result="report?.status" aria-label="成图质检">
     <p role="status">
       <strong>{{ previous ? '上一版质检' : '成图质检' }}</strong>
       · {{ busy ? '质检中' : labels[report?.status] ?? (error ? '质检失败' : '待质检') }}

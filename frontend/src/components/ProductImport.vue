@@ -1,6 +1,8 @@
 <script setup>
 import { ref } from 'vue'
 import { importProduct } from '../api/imports.js'
+import ProductIntake from './ProductIntake.vue'
+import SkuPicker from './SkuPicker.vue'
 import SkuImage from './SkuImage.vue'
 import LocalSkuAsset from './LocalSkuAsset.vue'
 import SkuMaterialBundle from './SkuMaterialBundle.vue'
@@ -10,192 +12,98 @@ import SkuPlan from './SkuPlan.vue'
 const product = ref(null)
 const importId = ref(null)
 const selected = ref(null)
+const fileInput = ref(null)
 const loading = ref(false)
 const error = ref('')
+const stage = ref('material')
+const stages = [
+  { id: 'material', name: '规格与素材', note: '选择 SKU，核对原图' },
+  { id: 'facts', name: '商品事实', note: '分析图片，追溯依据' },
+  { id: 'plan', name: '套图规划', note: '安排构图与俄语文案' },
+  { id: 'output', name: '成图与质检', note: '生成、返工与导出' },
+]
+/** 从首页或工作区唤起同一个原生文件选择器。 */
+function chooseFile() {
+  if (!loading.value) {
+    fileInput.value.click()
+  }
+}
 
-/** 导入新商品时清除旧选款，并允许失败后再次选择同一文件。 */
-async function upload(event) {
-  const input = event.target
-  const file = input.files[0]
-  if (!file) {
+/**
+ * 读取文件选择器中的采集文件，清空输入以支持重试。
+ * @param {Event} event 文件选择事件
+ */
+function handleSelection(event) {
+  const file = event.target.files[0]
+  event.target.value = ''
+  upload(file)
+}
+
+/**
+ * 导入完成后切换到新商品，文件读取失败时保留现有工作。
+ * @param {File} file 1688 插件导出的采集文件
+ */
+async function upload(file) {
+  if (!file || loading.value) {
     return
   }
-
   loading.value = true
   error.value = ''
-  selected.value = null
-  product.value = null
-  importId.value = null
   try {
     const imported = await importProduct(file)
     importId.value = imported.importId
     product.value = imported.product
+    selected.value = null
+    stage.value = 'material'
   } catch (failure) {
     error.value = failure.message
   } finally {
     loading.value = false
-    input.value = ''
   }
 }
 </script>
 
 <template>
-  <section class="upload">
-    <label>导入 1688 采集文件
-      <input
-        type="file"
-        accept=".json,.txt,application/json"
-        :disabled="loading"
-        @change="upload"
-      >
-    </label>
-    <p v-if="loading" role="status">正在读取商品…</p>
-    <p v-if="error" role="alert">{{ error }}</p>
-  </section>
-  <section v-if="product">
-    <h2>{{ product.productName }}</h2>
-    <a
-      v-if="product.sourceUrl"
-      :href="product.sourceUrl"
-      target="_blank"
-      rel="noreferrer"
-    >
-      查看 1688 商品页 ↗
-    </a>
-    <div class="columns">
-      <fieldset>
-        <legend>选择规格 · {{ product.skus.length }} 款</legend>
-        <label v-for="sku in product.skus" :key="sku.skuId" class="option">
-          <input
-            v-model="selected"
-            type="radio"
-            name="sku"
-            :value="sku"
-          >
-          <span class="thumb">
-            <SkuImage :sku="sku" />
-          </span>
-          <span>
-            {{ sku.name }}
-            <small>{{ sku.skuId }}</small>
-          </span>
-        </label>
-      </fieldset>
-      <aside aria-live="polite">
-        <h3>规格原图</h3>
+  <input ref="fileInput" type="file" hidden accept=".json,.txt,application/json"
+    aria-label="导入 1688 采集文件" :disabled="loading" @change="handleSelection">
+  <ProductIntake v-if="!product" :loading="loading" :stages="stages"
+    @choose="chooseFile" @file="upload" />
+  <p v-if="error" role="alert">{{ error }}</p>
+  <section v-if="product" class="project">
+    <div class="project-heading">
+      <div>
+        <p class="eyebrow">PRODUCT WORKSPACE</p>
+        <h1>{{ product.productName }}</h1>
+        <a v-if="product.sourceUrl" :href="product.sourceUrl" target="_blank" rel="noreferrer">查看 1688 商品页 ↗</a>
+      </div>
+      <button type="button" :disabled="loading" @click="chooseFile">{{ loading ? '正在读取…' : '导入其他商品' }}</button>
+    </div>
+    <nav class="stage-nav" aria-label="商品制作阶段">
+      <button v-for="(step, index) in stages" :key="step.id" type="button"
+        :aria-current="stage === step.id ? 'step' : undefined" :disabled="!selected && index > 0"
+        @click="stage = step.id">
+        <span>{{ '0' + (index + 1) }}</span> {{ step.name }}
+      </button>
+    </nav>
+    <p v-if="selected && stage !== 'material'" class="selected-context">
+      当前规格 <b>{{ selected.name }}</b> <code>SKU {{ selected.skuId }}</code>
+    </p>
+    <div v-show="stage === 'material'" class="columns">
+      <SkuPicker :key="importId" v-model="selected" :skus="product.skus" />
+      <aside class="asset-preview panel" aria-live="polite">
+        <h2>规格原图</h2>
         <template v-if="selected">
           <SkuImage :key="selected.skuId" :sku="selected" detail />
-          <p>
-            {{ selected.name }}
-            <small>SKU {{ selected.skuId }}</small>
-          </p>
-          <LocalSkuAsset
-            :key="importId + ':' + selected.skuId"
-            :import-id="importId"
-            :sku-id="selected.skuId"
-          />
-          <SkuMaterialBundle
-            :key="'bundle:' + importId + ':' + selected.skuId"
-            :import-id="importId"
-            :sku-id="selected.skuId"
-          />
+          <p>{{ selected.name }}<small>SKU {{ selected.skuId }}</small></p>
+          <LocalSkuAsset :key="importId + ':' + selected.skuId" :import-id="importId" :sku-id="selected.skuId" />
+          <SkuMaterialBundle :key="'bundle:' + importId + ':' + selected.skuId" :import-id="importId" :sku-id="selected.skuId" />
         </template>
-        <p v-else>选择一个规格，核对对应原图。</p>
+        <p v-else class="empty-preview">选择一个规格，核对对应原图。</p>
       </aside>
     </div>
-    <SkuAnalysis
-      v-if="selected"
-      :key="'analysis:' + importId + ':' + selected.skuId"
-      :import-id="importId"
-      :sku-id="selected.skuId"
-    />
-    <SkuPlan
-      v-if="selected"
-      :key="'plan:' + importId + ':' + selected.skuId"
-      :import-id="importId"
-      :sku-id="selected.skuId"
-    />
+    <SkuAnalysis v-if="selected" v-show="stage === 'facts'"
+      :key="'analysis:' + importId + ':' + selected.skuId" :import-id="importId" :sku-id="selected.skuId" />
+    <SkuPlan v-if="selected" :stage="stage" :key="'plan:' + importId + ':' + selected.skuId"
+      :import-id="importId" :sku-id="selected.skuId" @plan="stage = 'plan'" />
   </section>
 </template>
-
-<style scoped>
-.upload, aside {
-  background: #f3f6f6;
-  padding: 1.25rem;
-  border-radius: .75rem;
-}
-
-.upload input, small {
-  display: block;
-  margin-top: .45rem;
-}
-
-small {
-  color: #526675;
-}
-
-.columns {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1.25rem;
-  margin-top: 1.5rem;
-  align-items: start;
-}
-
-fieldset {
-  min-width: 0;
-  border: 1px solid #d1dbdc;
-  border-radius: .75rem;
-}
-
-.option {
-  display: flex;
-  align-items: center;
-  padding: .5rem;
-  gap: .6rem;
-  cursor: pointer;
-}
-
-.option:has(:checked) {
-  background: #e4f2ed;
-}
-
-.thumb {
-  width: 3.5rem;
-  flex: none;
-  font-size: .75rem;
-}
-
-.thumb :deep(img) {
-  width: 100%;
-  height: 3.5rem;
-  object-fit: contain;
-}
-
-aside {
-  position: sticky;
-  top: 1rem;
-}
-
-aside :deep(img) {
-  display: block;
-  max-width: 100%;
-  max-height: 22rem;
-  object-fit: contain;
-}
-
-a {
-  color: #176054;
-}
-
-@media (max-width: 650px) {
-  .columns {
-    grid-template-columns: 1fr;
-  }
-
-  aside {
-    grid-row: 1;
-    position: static;
-  }
-}
-</style>

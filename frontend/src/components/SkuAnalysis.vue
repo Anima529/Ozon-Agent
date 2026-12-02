@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import ImageFactBrowser from './ImageFactBrowser.vue'
 import { requestProductAnalysis, streamProductAnalysis } from '../api/analysis.js'
 
 const props = defineProps({
@@ -24,6 +25,14 @@ const statusLabels = {
   CONFLICTING: '存在冲突',
 }
 const groupedFacts = computed(groupFactsByImage)
+const preferredView = ref('images')
+const showingImages = computed(shouldShowImages)
+
+/** 视觉批次到达后可立即浏览图片，纯文字报告仍直接显示文字事实。 */
+function shouldShowImages() {
+  const { imageGroups, textFacts } = groupedFacts.value
+  return imageGroups.length > 0 && (preferredView.value === 'images' || textFacts.length === 0)
+}
 
 /**
  * 按图片素材 ID 归组，共用原图入口、缓存标记和规格归属提示。
@@ -155,7 +164,7 @@ onMounted(restoreAnalysis)
 </script>
 
 <template>
-  <section class="analysis">
+  <section class="analysis work-panel">
     <h3>商品事实</h3>
     <p>多模态分析会复用已读过的图片，只分批发送新图片。</p>
     <div class="actions">
@@ -197,10 +206,22 @@ onMounted(restoreAnalysis)
         </span>
       </p>
       <p v-else>来源为插件导出的文字。</p>
-      <dl v-if="groupedFacts.textFacts.length" class="facts">
+      <div v-if="groupedFacts.textFacts.length && groupedFacts.imageGroups.length" class="fact-views"
+        role="group" aria-label="选择事实来源">
+        <button type="button" :aria-pressed="showingImages" @click="preferredView = 'images'">
+          图片观察 · {{ groupedFacts.imageGroups.length }} 张
+        </button>
+        <button type="button" :aria-pressed="!showingImages" @click="preferredView = 'text'">
+          文字事实 · {{ groupedFacts.textFacts.length }} 条
+        </button>
+      </div>
+      <ImageFactBrowser v-if="groupedFacts.imageGroups.length" v-show="showingImages"
+        :groups="groupedFacts.imageGroups" :status-labels="statusLabels" />
+      <dl v-if="!showingImages && groupedFacts.textFacts.length" class="facts">
         <div v-for="fact in groupedFacts.textFacts" :key="fact.id" class="fact">
           <dt>
-            {{ fact.attribute }} · {{ statusLabels[fact.status] }}
+            {{ fact.attribute }}
+            <span class="fact-status" :data-status="fact.status">{{ statusLabels[fact.status] }}</span>
           </dt>
           <dd>
             <p v-if="fact.value">{{ fact.value }} {{ fact.unit }}</p>
@@ -214,43 +235,6 @@ onMounted(restoreAnalysis)
           </dd>
         </div>
       </dl>
-      <section v-for="group in groupedFacts.imageGroups" :key="group.reference" class="image-group">
-        <header class="image-header">
-          <h4>
-            <a :href="group.url" target="_blank" rel="noreferrer" class="image-link">
-              <img :src="group.url" alt="" width="64" height="64" loading="lazy" decoding="async" />
-              {{ group.title }}
-            </a>
-          </h4>
-          <span class="observation-count">{{ group.observations.length }} 条观察</span>
-          <span v-if="group.reused === true" class="origin reused">复用结果</span>
-          <span v-else-if="group.reused === false" class="origin fresh">本轮识别</span>
-          <span
-            v-if="group.referenceOnlyCount > 0"
-            class="observation-count"
-            title="这些观察描述图中的对象，尚无依据把它们用于当前规格的套图。"
-          >
-            {{ group.referenceOnlyCount === group.observations.length ? '仅供参考' : '部分观察仅供参考' }}
-          </span>
-        </header>
-        <dl class="image-observations">
-          <div v-for="{ fact, evidence, referenceOnly, reason } in group.observations" :key="fact.id" class="fact image-observation">
-            <dt>
-              {{ fact.attribute }} · {{ statusLabels[fact.status] }}
-              <span v-if="referenceOnly && group.referenceOnlyCount !== group.observations.length"> · 仅供参考</span>
-            </dt>
-            <dd>
-              <p v-if="fact.value">{{ fact.value }} {{ fact.unit }}</p>
-              <p v-if="reason">{{ reason }}</p>
-              <ul>
-                <li v-for="(source, index) in evidence" :key="index">
-                  {{ source.position }} · {{ source.excerpt }}
-                </li>
-              </ul>
-            </dd>
-          </div>
-        </dl>
-      </section>
     </template>
   </section>
 </template>
@@ -271,50 +255,31 @@ onMounted(restoreAnalysis)
   border-top: 1px solid #d1dbdc;
 }
 
-.image-group {
-  border: 1px solid #d1dbdc;
-  border-radius: 0.5rem;
-  margin-top: 1rem;
-  padding: 0.75rem 1rem;
-}
-
-.image-header,
-.image-link {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.image-header {
+.fact-views {
+  display: inline-flex;
   flex-wrap: wrap;
+  gap: 4px;
+  margin-block: 6px;
+  padding: 4px;
+  border-radius: 8px;
+  background: #edf0e7;
 }
 
-.image-header h4 {
-  margin: 0;
+.fact-views button {
+  border-color: transparent;
+  background: transparent;
 }
 
-.image-link img {
-  flex-shrink: 0;
-  object-fit: contain;
-  border: 1px solid #d1dbdc;
-  border-radius: 0.25rem;
+.fact-views button[aria-pressed="true"] {
+  border-color: var(--line);
+  background: var(--surface);
 }
 
-.observation-count {
-  color: #495d75;
-  font-size: 0.875rem;
-}
-
-.image-observations {
-  margin: 0.75rem 0 0;
-}
-
-.image-observation ul {
-  margin: 0.45rem 0 0;
-}
-
-.image-observation:last-child {
-  padding-bottom: 0;
+@media (max-width: 450px) {
+  .fact-views button {
+    font-size: 13px;
+    padding-inline: 8px;
+  }
 }
 
 dt {
@@ -334,21 +299,4 @@ ul {
   padding-inline-start: 1.25rem;
 }
 
-.origin {
-  display: inline-block;
-  padding: 0.12rem 0.45rem;
-  border-radius: 0.25rem;
-  font-size: 0.8rem;
-  white-space: nowrap;
-}
-
-.reused {
-  background: #e3f2e9;
-  color: #1e593b;
-}
-
-.fresh {
-  background: #e7eefb;
-  color: #284e86;
-}
 </style>

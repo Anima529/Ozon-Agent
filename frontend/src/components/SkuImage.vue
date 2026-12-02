@@ -44,6 +44,7 @@ watch(toRef(props, 'sku'), resetPreview)
     v-if="source && !failed"
     :key="source"
     :src="source"
+    :loading="detail ? 'eager' : 'lazy'"
     :alt="sku.name"
     referrerpolicy="no-referrer"
     @error="markPreviewFailed"

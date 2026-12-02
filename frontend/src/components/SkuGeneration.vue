@@ -401,11 +401,14 @@ onUnmounted(stopSubmitting)
 </script>
 
 <template>
-  <section class="generation">
+  <section class="generation work-panel">
     <h3>套图生成</h3>
     <p v-if="readError" role="alert">{{ readError }}</p>
     <template v-if="version">
-      <p role="status">已完成 {{ completed }} / {{ images.length }} 张。</p>
+      <div class="generation-progress">
+        <p role="status">已完成 {{ completed }} / {{ images.length }} 张。</p>
+        <progress v-if="images.length" aria-label="已生成图片" :value="completed" :max="images.length"></progress>
+      </div>
       <p>每张新图的构图、俄语和标注由图像模型生成。每次重新生成会为该图提交一次新请求。</p>
       <button type="button" :disabled="Boolean(active) || !hasReadyImages" @click="generateImages(images)">
         生成或继续整套
@@ -420,7 +423,10 @@ onUnmounted(stopSubmitting)
       />
       <article v-for="image in images" :key="image.imageId" class="rendered-image">
         <h4>
-          {{ typeLabels.get(image.type) ?? image.type }} · {{ active === image.imageId ? '处理中' : stateLabels[statuses[image.imageId]?.status] }}
+          {{ typeLabels.get(image.type) ?? image.type }}
+          <span class="render-label" :data-status="statuses[image.imageId]?.status">
+            {{ active === image.imageId ? '处理中' : stateLabels[statuses[image.imageId]?.status] }}
+          </span>
           <small v-if="statuses[image.imageId]?.legacyLayout">（历史排版）</small>
         </h4>
         <button v-if="canStartImage(image.imageId)" type="button" :disabled="Boolean(active)" @click="generateImages([image])">
@@ -462,15 +468,6 @@ onUnmounted(stopSubmitting)
         </label>
         <p v-if="errors[image.imageId]" role="alert">{{ errors[image.imageId] }}</p>
         <p v-else-if="statuses[image.imageId]?.message">{{ statuses[image.imageId].message }}</p>
-        <SkuImageReview
-          v-if="statuses[image.imageId]?.artifactRevision"
-          :report="statuses[image.imageId]?.review"
-          :busy="reviewing === reviewKey(image.imageId)"
-          :error="reviewErrors[reviewKey(image.imageId)]"
-          :previous="statuses[image.imageId]?.status !== 'COMPLETE'"
-          :can-retry="statuses[image.imageId]?.status === 'COMPLETE' && (!reviewing || reviewing === reviewKey(image.imageId))"
-          @retry="runImageReview(image.imageId, true)"
-        />
         <div v-if="statuses[image.imageId]?.artifactRevision || statuses[image.imageId]?.status === 'COMPLETE'" class="comparison">
           <figure>
             <img :src="artifactUrl(image.imageId, 'reference')" :alt="`${typeLabels.get(image.type) ?? image.type}参考图`" loading="lazy">
@@ -491,6 +488,15 @@ onUnmounted(stopSubmitting)
             </figcaption>
           </figure>
         </div>
+        <SkuImageReview
+          v-if="statuses[image.imageId]?.artifactRevision"
+          :report="statuses[image.imageId]?.review"
+          :busy="reviewing === reviewKey(image.imageId)"
+          :error="reviewErrors[reviewKey(image.imageId)]"
+          :previous="statuses[image.imageId]?.status !== 'COMPLETE'"
+          :can-retry="statuses[image.imageId]?.status === 'COMPLETE' && (!reviewing || reviewing === reviewKey(image.imageId))"
+          @retry="runImageReview(image.imageId, true)"
+        />
       </article>
     </template>
   </section>
