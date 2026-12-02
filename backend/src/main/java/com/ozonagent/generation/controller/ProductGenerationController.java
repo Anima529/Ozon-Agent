@@ -3,10 +3,14 @@ package com.ozonagent.generation.controller;
 import com.ozonagent.generation.model.GenerationView;
 import com.ozonagent.generation.model.ImageLayout;
 import com.ozonagent.generation.model.ImageRenderView;
+import com.ozonagent.generation.model.ImageSetArchive;
+import com.ozonagent.generation.service.ImageSetExportService;
 import com.ozonagent.generation.service.ProductGenerationService;
 import com.ozonagent.quality.model.ImageReviewReport;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -20,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.io.IOException;
 import java.util.UUID;
@@ -29,14 +34,17 @@ import java.util.UUID;
 @RequestMapping("/api/imports/{importId}/skus/{skuId}/generation")
 public class ProductGenerationController {
     private final ProductGenerationService generation;
+    private final ImageSetExportService exports;
 
     /**
      * 连接单图生成工作流。
      *
      * @param generation 负责执行和恢复的服务
+     * @param exports 打包当前版本套图和质检证据的服务
      */
-    public ProductGenerationController(ProductGenerationService generation) {
+    public ProductGenerationController(ProductGenerationService generation, ImageSetExportService exports) {
         this.generation = generation;
+        this.exports = exports;
     }
 
     /**
@@ -50,6 +58,31 @@ public class ProductGenerationController {
     @GetMapping
     public GenerationView read(@PathVariable UUID importId, @PathVariable String skuId) throws IOException {
         return generation.read(importId, skuId);
+    }
+
+    /**
+     * 下载当前 SKU 的整套 PNG、套图计划与质检报告，缺图时拒绝发送不完整的压缩包。
+     *
+     * @param importId 当前商品的导入 ID
+     * @param skuId 选定规格编号
+     * @param version 工作台显示的套图计划版本
+     * @param includeWarnings 是否明确下载含待处理提示的套图
+     * @return ZIP 下载流及附件名称
+     * @throws IOException 导出预检期间无法读取文件
+     */
+    @GetMapping("/download")
+    public ResponseEntity<StreamingResponseBody> download(@PathVariable UUID importId, @PathVariable String skuId,
+                                                          @RequestParam String version,
+                                                          @RequestParam(defaultValue = "false") boolean includeWarnings)
+            throws IOException {
+        ImageSetArchive archive = exports.prepare(importId, skuId, version, includeWarnings);
+        StreamingResponseBody body = output -> exports.write(archive, output);
+        String disposition = ContentDisposition.attachment().filename(archive.fileName()).build().toString();
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("application/zip"))
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition)
+                .cacheControl(CacheControl.noStore())
+                .body(body);
     }
 
     /**

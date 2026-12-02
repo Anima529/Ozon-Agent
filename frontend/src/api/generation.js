@@ -64,6 +64,28 @@ export async function requestImageReview(skuPath, imageId, version, revision, re
 }
 
 /**
+ * 下载固定套图版本的 ZIP，并复用接口错误提示处理缺图或状态变化。
+ *
+ * @param {string} skuPath 当前规格的 API 根路径
+ * @param {string} version 要导出的套图计划版本
+ * @param {boolean} includeWarnings 是否下载含待处理项的套图
+ * @returns {Promise<{file: Blob, fileName: string}>} 套图压缩包与服务端文件名
+ */
+export async function downloadImageSet(skuPath, version, includeWarnings) {
+  const query = new URLSearchParams({ version, includeWarnings })
+  const response = await fetch(`${skuPath}/generation/download?${query}`)
+  if (!response.ok) {
+    await readGenerationResponse(response)
+  }
+  const disposition = response.headers.get('content-disposition') ?? ''
+  const fileName = disposition.match(/filename="([A-Za-z0-9_-]+\.zip)"/i)?.[1] ?? 'ozon-images.zip'
+  return {
+    file: await response.blob(),
+    fileName,
+  }
+}
+
+/**
  * 查询已经提交的单图操作，未提交的图片保持待生成。
  *
  * @param {string} skuPath 当前规格的 API 根路径

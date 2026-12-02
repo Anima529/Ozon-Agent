@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { queryGeneration, requestGeneration, requestImageReview, requestRegeneration } from '../api/generation.js'
 import SkuImageReview from './SkuImageReview.vue'
+import SkuSetDownload from './SkuSetDownload.vue'
 
 const props = defineProps({
   skuPath: { type: String, required: true },
@@ -409,6 +410,14 @@ onUnmounted(stopSubmitting)
       <button type="button" :disabled="Boolean(active) || !hasReadyImages" @click="generateImages(images)">
         生成或继续整套
       </button>
+      <SkuSetDownload
+        :sku-path="skuPath"
+        :version="version"
+        :images="images"
+        :statuses="statuses"
+        :type-labels="typeLabels"
+        @refresh="restoreGeneration"
+      />
       <article v-for="image in images" :key="image.imageId" class="rendered-image">
         <h4>
           {{ typeLabels.get(image.type) ?? image.type }} · {{ active === image.imageId ? '处理中' : stateLabels[statuses[image.imageId]?.status] }}
