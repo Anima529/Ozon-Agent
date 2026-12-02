@@ -1,0 +1,102 @@
+{
+  "mode": "LIVE",
+  "sourceUrl": "https://detail.1688.com/offer/872933703969.html",
+  "skuId": "6091862192101",
+  "skuName": "丛林鹿（圆形）>30X30（4针幼儿园用）",
+  "dimensions": {
+    "value": "30×30",
+    "unit": "cm",
+    "evidence": [
+      {
+        "reference": "skuList[223].name",
+        "excerpt": "丛林鹿（圆形）&gt;30X30（4针幼儿园用）",
+        "position": null
+      },
+      {
+        "reference": "description",
+        "excerpt": "尺寸: 40X40cm（棉麻款）,45X45（棉麻款）,50X50（棉麻款）,30X30（4针幼儿园用）",
+        "position": null
+      }
+    ]
+  },
+  "images": [
+    {
+      "imageId": "image-1",
+      "type": "MAIN",
+      "generatedDuringReview": false,
+      "generationModel": "GPT-Image-2.5-Flare",
+      "reviewModel": "gpt-6.2-sol",
+      "status": "NEEDS_CHANGES",
+      "issues": [
+        {
+          "category": "VISUAL",
+          "location": "画面右侧白色布标及四周留白",
+          "detail": "白色布标外端几乎贴住右边界，坐垫上下却留有较大空白，未达到计划要求的四周均匀留白。",
+          "correction": "以包含右侧布标的完整商品轮廓为准重新居中，调整画布比例或略微缩小主体，让布标外侧留出清晰空隙，同时保持坐垫占据画面大部分面积。"
+        }
+      ]
+    },
+    {
+      "imageId": "image-2",
+      "type": "SELLING_POINT",
+      "generatedDuringReview": false,
+      "generationModel": "GPT-Image-2.5-Flare",
+      "reviewModel": "gpt-6.2-sol",
+      "status": "NEEDS_CHANGES",
+      "issues": [
+        {
+          "category": "PRODUCT",
+          "location": "垫面中央及中下部的针叶树印花",
+          "detail": "成图中多枚深绿树形的枝层比原图更宽，图案相对于凹点的大小和间距也有变化。中央凹点附近的浅灰绿树形与深绿印迹连成一团，树形轮廓不清。",
+          "correction": "直接裁切原 SKU 的连续印花区域，保留原有树形、深浅配色、图案间距和布面起伏。"
+        },
+        {
+          "category": "VISUAL",
+          "location": "左上角俄语标题第三行右端",
+          "detail": "«деревьями» 的右端越过坐垫圆弧边缘，压到垫面的浅灰绿色树形上，遮住部分印花。",
+          "correction": "略微缩小或左移标题，使三行文字完整落在左上角的米白留白区。"
+        }
+      ]
+    },
+    {
+      "imageId": "image-3",
+      "type": "DETAIL",
+      "generatedDuringReview": false,
+      "generationModel": "GPT-Image-2.5-Flare",
+      "reviewModel": "gpt-6.2-sol",
+      "status": "NEEDS_CHANGES",
+      "issues": [
+        {
+          "category": "PRODUCT",
+          "location": "垫面中央多个凹点及其周围",
+          "detail": "成图将凹点之间的布面表现为更高、更饱满的鼓包，布面织纹也明显粗于原图。标注点右侧的深绿树形印花与凹点的相对位置和原图不一致。",
+          "correction": "从原图中央裁取包含相邻凹点的区域并放大，保留原有起伏、织纹、明暗过渡和印花位置。"
+        },
+        {
+          "category": "FACT",
+          "location": "画面中下部深绿色引线的圆点端",
+          "detail": "圆点落在凹陷右侧的布面斜坡上，实际凹点位于圆点左下方。",
+          "correction": "将圆点移到原图裁切区域内一个清晰凹点的最低处，并缩短引线。"
+        }
+      ]
+    },
+    {
+      "imageId": "image-4",
+      "type": "DIMENSION",
+      "generatedDuringReview": true,
+      "generationModel": "GPT-Image-2.5-Flare",
+      "reviewModel": "gpt-6.2-sol",
+      "status": "PASSED",
+      "issues": []
+    },
+    {
+      "imageId": "image-5",
+      "type": "SCENE",
+      "generatedDuringReview": false,
+      "generationModel": "GPT-Image-2.5-Flare",
+      "reviewModel": "gpt-6.2-sol",
+      "status": "PASSED",
+      "issues": []
+    }
+  ]
+}

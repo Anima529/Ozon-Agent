@@ -4,6 +4,7 @@ import com.ozonagent.generation.model.GenerationView;
 import com.ozonagent.generation.model.ImageLayout;
 import com.ozonagent.generation.model.ImageRenderView;
 import com.ozonagent.generation.service.ProductGenerationService;
+import com.ozonagent.quality.model.ImageReviewReport;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
@@ -86,6 +87,25 @@ public class ProductGenerationController {
                                       @PathVariable String imageId, @RequestParam String version,
                                       @RequestParam String attemptId, @RequestParam UUID revisionId) throws IOException {
         return generation.regenerate(importId, skuId, version, imageId, attemptId, revisionId);
+    }
+
+    /**
+     * 检查已发布的一个成图版本，默认复用已保存的质检报告。
+     *
+     * @param importId 导入标识
+     * @param skuId 当前规格 ID
+     * @param imageId 需要检查的套图单图编号
+     * @param version 套图计划版本
+     * @param revision 具体要检查的成图版本
+     * @param retry 用户是否明确重试技术失败的审核
+     * @return 审核状态或结果及具体修正建议
+     * @throws IOException 无法读取本地证据或保存报告
+     */
+    @PostMapping("/{imageId}/review")
+    public ImageReviewReport review(@PathVariable UUID importId, @PathVariable String skuId,
+                                   @PathVariable String imageId, @RequestParam String version, @RequestParam String revision,
+                                   @RequestParam(defaultValue = "false") boolean retry) throws IOException {
+        return generation.review(importId, skuId, version, imageId, revision, retry);
     }
 
     /**

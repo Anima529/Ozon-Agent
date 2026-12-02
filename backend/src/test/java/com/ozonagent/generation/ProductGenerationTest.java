@@ -111,7 +111,7 @@ class ProductGenerationTest {
         FakeGateway gateway = new FakeGateway(imageDirectory, renders, modelPng);
         ProductAnalysisService analysis = new ProductAnalysisService(imports, parser, assets, bundles, new SkuTextFacts(), null, mapper);
         ImageGenerationPrompt prompts = new ImageGenerationPrompt();
-        ProductGenerationService service = new ProductGenerationService(plans, renders, assets, bundles, analysis, gateway, renderer, prompts);
+        ProductGenerationService service = new ProductGenerationService(plans, renders, assets, bundles, analysis, gateway, renderer, prompts, null);
         assertEquals(RenderStatus.NOT_STARTED, service.query(importId, sku, version, main.imageId()).status());
         assertEquals(0, gateway.submissions);
         assertThrows(ResponseStatusException.class, () -> service.advance(importId, sku, version, size.imageId(), true));
@@ -162,7 +162,7 @@ class ProductGenerationTest {
 
         StoredImageRender waiting = renders.read(imageDirectory);
         renders.save(imageDirectory, waiting.update(RenderStatus.WAITING, null, null, 0, waiting.message()));
-        ProductGenerationService restarted = new ProductGenerationService(plans, renders, assets, bundles, analysis, gateway, renderer, prompts);
+        ProductGenerationService restarted = new ProductGenerationService(plans, renders, assets, bundles, analysis, gateway, renderer, prompts, null);
         assertEquals(RenderStatus.COMPLETE, restarted.query(importId, sku, version, main.imageId()).status());
         assertEquals(RenderStatus.COMPLETE, restarted.advance(importId, sku, version, main.imageId(), false).status());
         assertEquals(1, gateway.submissions);
@@ -179,7 +179,7 @@ class ProductGenerationTest {
         Path sizeModelDirectory = legacySizeDirectory.resolve("model-final");
         FakeGateway invalidRatio = new FakeGateway(sizeModelDirectory, renders, fixture);
         ProductGenerationService upgrade = new ProductGenerationService(plans, renders, assets, bundles, analysis,
-                invalidRatio, renderer, prompts);
+                invalidRatio, renderer, prompts, null);
         assertEquals(RenderStatus.WAITING, upgrade.advance(importId, sku, version, size.imageId(), true).status());
         assertTrue(renders.read(sizeModelDirectory).prompt().contains("30 × 30 см"));
         assertEquals(RenderStatus.WAITING, upgrade.advance(importId, sku, version, size.imageId(), true).status());
@@ -196,7 +196,7 @@ class ProductGenerationTest {
         Path revisionDirectory = renders.revisionDirectory(legacySizeDirectory, revisionId);
         FakeGateway revisedGateway = new FakeGateway(revisionDirectory, renders, modelPng);
         ProductGenerationService revised = new ProductGenerationService(plans, renders, assets, bundles, analysis,
-                revisedGateway, renderer, prompts);
+                revisedGateway, renderer, prompts, null);
         String originalAttempt = revised.read(importId, sku).images().get(1).attemptId();
         ImageRenderView running = revised.regenerate(importId, sku, version, size.imageId(), originalAttempt, revisionId);
         assertEquals(RenderStatus.WAITING, running.status());
@@ -211,7 +211,7 @@ class ProductGenerationTest {
         StoredImageRender revisionWaiting = renders.read(revisionDirectory);
         renders.save(revisionDirectory, revisionWaiting.update(RenderStatus.WAITING, null, null, 0, revisionWaiting.message()));
         ProductGenerationService reloaded = new ProductGenerationService(plans, renders, assets, bundles, analysis,
-                revisedGateway, renderer, prompts);
+                revisedGateway, renderer, prompts, null);
         ImageRenderView done = reloaded.query(importId, sku, version, size.imageId());
         assertEquals(RenderStatus.COMPLETE, done.status());
         assertEquals(revisionId.toString(), done.artifactRevision());
@@ -255,7 +255,7 @@ class ProductGenerationTest {
         gateway.lookupReply = new ImageProviderReply(RenderStatus.WAITING, null, null, "query-request", 10,
                 "找不到原操作", LookupOutcome.NOT_FOUND);
         ProductGenerationService generation = new ProductGenerationService(plans, renders, assets, null, null,
-                gateway, renderer, new ImageGenerationPrompt());
+                gateway, renderer, new ImageGenerationPrompt(), null);
         renders.save(directory, new StoredImageRender(RenderStatus.WAITING, gateway.firstKey, "test-image-model", "提示词",
                 null, "submit-request", 0, null));
 

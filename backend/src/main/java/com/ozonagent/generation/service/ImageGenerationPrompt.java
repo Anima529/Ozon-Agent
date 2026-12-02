@@ -30,6 +30,19 @@ public class ImageGenerationPrompt {
      * @return 供应商请求使用的完整提示词
      */
     public String render(String skuName, ImagePlan image, List<ProductFact> facts) {
+        return render(skuName, image, facts, List.of());
+    }
+
+    /**
+     * 渲染原计划及可选返工建议。返工沿用同一规格、原始事实和已核实的俄语文案。
+     *
+     * @param skuName 用于明确款式的 SKU 名称
+     * @param image 当前单图计划
+     * @param facts 规划时保存的证据快照
+     * @param corrections 当前可见版本中已定位的修正建议
+     * @return 本次生图的完整提示词
+     */
+    public String render(String skuName, ImagePlan image, List<ProductFact> facts, List<String> corrections) {
         List<String> copy = new ArrayList<>();
         List<String> evidence = new ArrayList<>();
         boolean hasDimension = false;
@@ -67,7 +80,9 @@ public class ImageGenerationPrompt {
                 Map.entry("hasDimension", hasDimension),
                 Map.entry("nominalLength", nominalLength),
                 Map.entry("approvedCopy", String.join("\n", copy)),
-                Map.entry("hasCopy", !copy.isEmpty())
+                Map.entry("hasCopy", !copy.isEmpty()),
+                Map.entry("hasCorrections", !corrections.isEmpty()),
+                Map.entry("corrections", String.join("\n", corrections))
         ));
     }
 }

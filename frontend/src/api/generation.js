@@ -48,6 +48,22 @@ export async function requestRegeneration(skuPath, imageId, version, attemptId, 
 }
 
 /**
+ * 发起或恢复一个已完成版本的质检，明确重试时才重新审核技术失败的图片。
+ *
+ * @param {string} skuPath 当前规格的 API 根路径
+ * @param {string} imageId 要质检的图片编号
+ * @param {string} version 当前套图计划版本
+ * @param {string} revision 已发布的成图版本
+ * @param {boolean} retry 是否重新尝试失败的审核
+ * @returns {Promise<object>} 对应成图的质检结果
+ */
+export async function requestImageReview(skuPath, imageId, version, revision, retry) {
+  const query = new URLSearchParams({ version, revision, retry })
+  const path = `${skuPath}/generation/${encodeURIComponent(imageId)}/review?${query}`
+  return readGenerationResponse(await fetch(path, { method: 'POST' }))
+}
+
+/**
  * 查询已经提交的单图操作，未提交的图片保持待生成。
  *
  * @param {string} skuPath 当前规格的 API 根路径

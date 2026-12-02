@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { queryGeneration, requestGeneration, requestRegeneration } from '../api/generation.js'
+import { queryGeneration, requestGeneration, requestImageReview, requestRegeneration } from '../api/generation.js'
+import SkuImageReview from './SkuImageReview.vue'
 
 const props = defineProps({
   skuPath: { type: String, required: true },
@@ -14,12 +15,16 @@ const renderUpdates = ref({})
 const active = ref('')
 const querying = ref('')
 const queryRetryAt = ref({})
+const reviewing = ref('')
+const reviewErrors = ref({})
+const reviewRetryAt = new Map()
 const readError = ref('')
 const currentTime = ref(Date.now())
 const completed = computed(countComplete)
 const hasReadyImages = computed(hasUnstartedImages)
 const QUERY_TICK_MS = 1000
 const FAILED_QUERY_DELAY_MS = 10_000
+const REVIEW_PENDING_POLL_MS = 5_000
 const stateLabels = {
   NOT_STARTED: '待生成',
   WAITING: '等待模型返回图片',
@@ -216,6 +221,64 @@ async function queryImage(imageId) {
 }
 
 /**
+ * 区分同一张计划图片的不同输出，旧版审核返回时不会覆盖新版状态。
+ *
+ * @param {string} imageId 当前计划图编号
+ * @returns {string} 当前可见成图的审核键
+ */
+function reviewKey(imageId) {
+  return `${imageId}:${statuses.value[imageId]?.artifactRevision ?? ''}:${renderUpdates.value[imageId] ?? 0}`
+}
+
+/**
+ * 自动审核已发布成图，或按用户操作重试质检失败。其它页面正在审核时稍后读取结果。
+ *
+ * @param {string} imageId 已完成的图片编号
+ * @param {boolean} retry 是否明确重试技术失败
+ */
+async function runImageReview(imageId, retry = false) {
+  const revision = statuses.value[imageId]?.artifactRevision
+  if (!mounted || !version.value || !revision || reviewing.value) {
+    return
+  }
+  const key = reviewKey(imageId)
+  reviewing.value = key
+  reviewErrors.value[key] = ''
+  try {
+    const report = await requestImageReview(props.skuPath, imageId, version.value, revision, retry)
+    if (mounted && key === reviewKey(imageId)) {
+      statuses.value[imageId] = { ...statuses.value[imageId], review: report }
+    }
+    if (report.status === 'CHECKING') {
+      reviewRetryAt.set(key, Date.now() + REVIEW_PENDING_POLL_MS)
+    } else {
+      reviewRetryAt.delete(key)
+    }
+  } catch (error) {
+    reviewErrors.value[key] = error.message
+  } finally {
+    reviewing.value = ''
+  }
+}
+
+/** 每次只启动一张已发布成图的质检，已保存的结论与失败记录保持可见。 */
+function checkReadyReviews() {
+  if (!mounted || !version.value || reviewing.value) {
+    return
+  }
+  for (const image of props.images) {
+    const imageId = image.imageId
+    const state = statuses.value[imageId]
+    const key = reviewKey(imageId)
+    if (state?.status === 'COMPLETE' && state.artifactRevision && (!state.review || state.review.status === 'CHECKING')
+      && !reviewErrors.value[key] && Date.now() >= (reviewRetryAt.get(key) ?? 0)) {
+      void runImageReview(imageId)
+      return
+    }
+  }
+}
+
+/**
  * 生成当前计划版本的文件访问路径。
  *
  * @param {string} id 单图编号
@@ -314,9 +377,15 @@ function checkWaitingImages() {
   }
 }
 
-/** 加载当前规格的生成记录，并更新查询按钮的倒计时。 */
+/** 同时推进原生图查询与已完成成图的质检。 */
+function checkBackgroundActions() {
+  checkWaitingImages()
+  checkReadyReviews()
+}
+
+/** 加载当前规格的生成记录，并定时检查等待的生成和质检。 */
 function startGenerationPanel() {
-  queryClock = window.setInterval(checkWaitingImages, QUERY_TICK_MS)
+  queryClock = window.setInterval(checkBackgroundActions, QUERY_TICK_MS)
   void restoreGeneration()
 }
 
@@ -384,6 +453,15 @@ onUnmounted(stopSubmitting)
         </label>
         <p v-if="errors[image.imageId]" role="alert">{{ errors[image.imageId] }}</p>
         <p v-else-if="statuses[image.imageId]?.message">{{ statuses[image.imageId].message }}</p>
+        <SkuImageReview
+          v-if="statuses[image.imageId]?.artifactRevision"
+          :report="statuses[image.imageId]?.review"
+          :busy="reviewing === reviewKey(image.imageId)"
+          :error="reviewErrors[reviewKey(image.imageId)]"
+          :previous="statuses[image.imageId]?.status !== 'COMPLETE'"
+          :can-retry="statuses[image.imageId]?.status === 'COMPLETE' && (!reviewing || reviewing === reviewKey(image.imageId))"
+          @retry="runImageReview(image.imageId, true)"
+        />
         <div v-if="statuses[image.imageId]?.artifactRevision || statuses[image.imageId]?.status === 'COMPLETE'" class="comparison">
           <figure>
             <img :src="artifactUrl(image.imageId, 'reference')" :alt="`${typeLabels.get(image.type) ?? image.type}参考图`" loading="lazy">

@@ -18,12 +18,17 @@ import com.ozonagent.product.model.SkuMaterial;
 import com.ozonagent.product.model.SkuMaterialBundle;
 import com.ozonagent.product.service.SkuAssetService;
 import com.ozonagent.product.service.SkuMaterialBundleService;
+import com.ozonagent.quality.model.ImageReviewIssue;
+import com.ozonagent.quality.model.ImageReviewReport;
+import com.ozonagent.quality.model.ImageReviewStatus;
+import com.ozonagent.quality.service.ImageQualityService;
 import com.ozonagent.storage.ImagePlanStore;
 import com.ozonagent.storage.ImageRenderStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.util.MimeType;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.awt.image.BufferedImage;
@@ -64,6 +69,7 @@ public class ProductGenerationService {
     private final ImageGenerationGateway gateway;
     private final ProductImageRenderer renderer;
     private final ImageGenerationPrompt prompts;
+    private final ImageQualityService quality;
 
     /**
      * 连接计划、素材、成图提示词和供应商，保留历史排版恢复入口。
@@ -76,10 +82,11 @@ public class ProductGenerationService {
      * @param gateway NervGate 单图客户端
      * @param renderer 图片编解码和历史排版
      * @param prompts 整图生成的提示词模板
+     * @param quality 成图质检及审核记录服务
      */
     public ProductGenerationService(ImagePlanStore plans, ImageRenderStore renders, SkuAssetService assets,
                                     SkuMaterialBundleService bundles, ProductAnalysisService analysis, ImageGenerationGateway gateway,
-                                    ProductImageRenderer renderer, ImageGenerationPrompt prompts) {
+                                    ProductImageRenderer renderer, ImageGenerationPrompt prompts, ImageQualityService quality) {
         this.plans = plans;
         this.renders = renders;
         this.assets = assets;
@@ -88,6 +95,7 @@ public class ProductGenerationService {
         this.gateway = gateway;
         this.renderer = renderer;
         this.prompts = prompts;
+        this.quality = quality;
     }
 
     /**
@@ -238,6 +246,33 @@ public class ProductGenerationService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "这张图的文件尚未就绪。");
         }
         return path;
+    }
+
+    /**
+     * 对已发布的单图版本发起审核，使用同一个 SKU 的规格原图与该计划的证据。
+     *
+     * @param importId 商品导入记录
+     * @param skuId 当前选定规格
+     * @param version 当前套图的计划版本
+     * @param imageId 要审核的图片编号
+     * @param artifactRevision 工作台选定的已发布版本
+     * @param retry 是否明确重试技术失败的审核
+     * @return 对应成图的审核状态或已保存结果
+     * @throws IOException 已保存素材、计划或审核记录无法读写
+     */
+    public ImageReviewReport review(UUID importId, String skuId, String version, String imageId, String artifactRevision,
+                                    boolean retry) throws IOException {
+        ProductImagePlan plan = requireVersion(importId, skuId, version);
+        ImagePlan image = requireImage(plan, imageId);
+        Path output = artifact(importId, skuId, version, imageId, false, artifactRevision);
+        SkuMaterialBundle bundle = bundles.read(importId, skuId);
+        Path original = assets.assetDirectory(importId, skuId).resolve("image");
+        if (!skuId.equals(bundle.skuId()) || !plan.offerId().equals(bundle.offerId())
+                || bundle.original().asset() == null || !Files.isRegularFile(original)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "当前 SKU 缺少可用于质检的规格原图。");
+        }
+        MimeType originalType = MimeType.valueOf(bundle.original().asset().contentType());
+        return quality.check(output, original, originalType, plan, image, retry);
     }
 
     /**
@@ -401,7 +436,7 @@ public class ProductGenerationService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "请先查询或完成历史操作。");
             }
             requireCleanSource(importId, skuId, image.materialId());
-            current = start(importId, skuId, plan, image, directory, null);
+            current = start(importId, skuId, plan, image, directory, null, List.of());
         }
         if (current.status() == RenderStatus.BASE_READY) {
             publishModelImage(modelDirectory, current);
@@ -436,7 +471,13 @@ public class ProductGenerationService {
         }
         requireCleanSource(importId, skuId, image.materialId());
         ImageRevision revision = new ImageRevision(command.revisionId(), current.artifactRevision());
-        StoredImageRender started = start(importId, skuId, plan, image, directory, revision);
+        List<String> corrections = new ArrayList<>();
+        if (current.review() != null && current.review().status() == ImageReviewStatus.NEEDS_CHANGES) {
+            for (ImageReviewIssue issue : current.review().issues()) {
+                corrections.add("- " + issue.location() + " · " + issue.correction());
+            }
+        }
+        StoredImageRender started = start(importId, skuId, plan, image, directory, revision, corrections);
         if (started.status() == RenderStatus.BASE_READY) {
             publishModelImage(operation, started);
         }
@@ -527,14 +568,15 @@ public class ProductGenerationService {
      * @param image 当前单图计划
      * @param directory 当前计划的单图目录
      * @param revision 用户明确生成的新版本，首次生图时为空
+     * @param corrections 此图上一张成图中有明确依据的修正建议
      * @return 可继续查询或发布模型成图的状态
      * @throws IOException 无法读取本地参考图或保存产物
      */
     private StoredImageRender start(UUID importId, String skuId, ProductImagePlan plan, ImagePlan image, Path directory,
-                                    ImageRevision revision) throws IOException {
+                                    ImageRevision revision, List<String> corrections) throws IOException {
         String model = gateway.configuredModel();
         ReferenceAsset reference = reference(importId, skuId, plan.offerId(), image.materialId());
-        String prompt = prompts.render(plan.skuName(), image, plan.facts());
+        String prompt = prompts.render(plan.skuName(), image, plan.facts(), corrections);
         Path operation = modelDirectory(directory, revision);
         renders.write(operation.resolve(REFERENCE), renderer.png(renderer.decode(reference.bytes())));
         renders.snapshot(directory, plan);
@@ -714,16 +756,16 @@ public class ProductGenerationService {
             String attempt = revision.id().toString();
             String previous = revision.previousArtifactRevision();
             boolean complete = hasPublishedImage(modelDirectory, direct);
-            return view(id, direct, false, attempt, complete ? attempt : previous, complete ? previous : null);
+            return view(directory, id, direct, false, attempt, complete ? attempt : previous, complete ? previous : null);
         }
         StoredImageRender legacy = renders.read(directory);
         String legacyArtifact = hasPublishedImage(directory, legacy) ? LEGACY_REVISION : null;
         if (direct != null) {
             boolean complete = hasPublishedImage(modelDirectory, direct);
-            return view(id, direct, false, MODEL_DIRECTORY, complete ? MODEL_DIRECTORY : legacyArtifact,
+            return view(directory, id, direct, false, MODEL_DIRECTORY, complete ? MODEL_DIRECTORY : legacyArtifact,
                     complete ? legacyArtifact : null);
         }
-        return view(id, legacy, true, LEGACY_REVISION, legacyArtifact, null);
+        return view(directory, id, legacy, true, LEGACY_REVISION, legacyArtifact, null);
     }
 
     /**
@@ -775,6 +817,7 @@ public class ProductGenerationService {
     /**
      * 转换为不带供应商凭证的工作台进度。
      *
+     * @param directory 当前计划的单图目录
      * @param id 当前单图编号
      * @param state 已保存的本地状态，可以为空
      * @param legacyLayout 当前状态是否来自历史排版目录
@@ -782,16 +825,25 @@ public class ProductGenerationService {
      * @param artifactRevision 当前能够预览的成图版本
      * @param previousArtifactRevision 新版完成后可供下载的上一张成功成图版本
      * @return 可公开给工作台的单图进度
+     * @throws IOException 成图版本记录无法读取
      */
-    private ImageRenderView view(String id, StoredImageRender state, boolean legacyLayout, String attemptId,
-                                 String artifactRevision, String previousArtifactRevision) {
+    private ImageRenderView view(Path directory, String id, StoredImageRender state, boolean legacyLayout, String attemptId,
+                                 String artifactRevision, String previousArtifactRevision) throws IOException {
         if (state == null) {
-            return new ImageRenderView(id, RenderStatus.NOT_STARTED, 0, null, false, null, null, null, false);
+            return new ImageRenderView(id, RenderStatus.NOT_STARTED, 0, null, false, null, null, null, false, null);
         }
         boolean canRegenerate = state.status() == RenderStatus.COMPLETE || state.status() == RenderStatus.FAILED
                 || state.status() == RenderStatus.NEEDS_REVIEW;
+        ImageReviewReport review = null;
+        if (quality != null && artifactRevision != null) {
+            Path artifactDirectory = artifactDirectory(directory, artifactRevision);
+            StoredImageRender artifactState = renders.read(artifactDirectory);
+            if (hasPublishedImage(artifactDirectory, artifactState)) {
+                review = quality.read(renders.output(artifactDirectory, artifactState.layout()));
+            }
+        }
         return new ImageRenderView(id, state.status(), state.nextCheckAt(), state.message(), legacyLayout,
-                attemptId, artifactRevision, previousArtifactRevision, canRegenerate);
+                attemptId, artifactRevision, previousArtifactRevision, canRegenerate, review);
     }
 
     /** 单图重生成入口接收的旧版本校验值与新操作编号。 */
