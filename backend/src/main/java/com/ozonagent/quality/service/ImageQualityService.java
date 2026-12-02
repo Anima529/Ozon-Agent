@@ -3,6 +3,7 @@ package com.ozonagent.quality.service;
 import com.ozonagent.analysis.model.ProductFact;
 import com.ozonagent.planning.model.ImagePlan;
 import com.ozonagent.planning.model.ProductImagePlan;
+import com.ozonagent.quality.dto.ReviewIssueEditRequest;
 import com.ozonagent.quality.model.ImageReviewIssue;
 import com.ozonagent.quality.model.ImageReviewReport;
 import com.ozonagent.quality.model.ImageReviewStatus;
@@ -13,6 +14,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.ai.content.Media;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.FileSystemResource;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.MimeType;
 import org.springframework.web.server.ResponseStatusException;
@@ -27,8 +29,10 @@ import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -76,12 +80,94 @@ public class ImageQualityService {
         if (!Files.isRegularFile(report)) {
             return null;
         }
+        ImageReviewReport original;
         try {
-            return mapper.readValue(report.toFile(), ImageReviewReport.class);
+            original = mapper.readValue(report.toFile(), ImageReviewReport.class);
         } catch (JacksonException error) {
             LOGGER.warn("成图审核记录无法读取，文件={}，原因={}", report.getFileName(), error.getClass().getSimpleName());
             return failed("审核记录无法读取，可以重新质检。");
         }
+
+        Path edits = editsPath(output);
+        if (Files.isRegularFile(edits)) {
+            try {
+                EditedIssues saved = mapper.readValue(Files.readAllBytes(edits), EditedIssues.class);
+                if (original.checkedAt() == saved.checkedAt()) {
+                    return new ImageReviewReport(original.status(), saved.issues(), original.model(),
+                            original.message(), original.checkedAt(), original.issues());
+                }
+            } catch (NoSuchFileException restored) {
+                // 另一请求刚恢复了最后一条意见，当前读取直接使用模型原文。
+                return original;
+            } catch (IOException | JacksonException failure) {
+                throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "该成图的人工质检意见读取失败。", failure);
+            }
+        }
+        return original;
+    }
+
+    /**
+     * 修改一条问题的说明和建议，恢复最后一条模型原文时移除人工修改文件。
+     *
+     * @param output 本版本已发布的成图
+     * @param index 原报告中从零开始的问题序号
+     * @param edit 编辑前后文本及模型审核时间
+     * @return 包含当前有效意见及可供恢复的模型原文的报告
+     * @throws IOException 人工修改文件无法写入
+     */
+    public ImageReviewReport editIssue(Path output, int index, ReviewIssueEditRequest edit) throws IOException {
+        if (edit == null || !usableText(edit.detail()) || !usableText(edit.correction())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "质检意见和修正建议均须填写，每项最多 500 字。");
+        }
+        Path lockPath = output.resolveSibling(output.getFileName() + ".review.lock");
+        try (FileChannel channel = FileChannel.open(lockPath, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+             FileLock lock = channel.tryLock()) {
+            if (lock != null) {
+                ImageReviewReport report = read(output);
+                if (report == null || report.checkedAt() != edit.checkedAt() || index < 0 || index >= report.issues().size()) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "该成图的质检问题已变化，请重新查看。");
+                }
+                ImageReviewIssue current = report.issues().get(index);
+                ImageReviewIssue updated = new ImageReviewIssue(current.category(), current.location(),
+                        edit.detail(), edit.correction());
+                if (updated.equals(current)) {
+                    return report;
+                }
+                if (!current.detail().equals(edit.previousDetail()) || !current.correction().equals(edit.previousCorrection())) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "这条意见已被修改，请查看最新内容后再编辑。");
+                }
+                List<ImageReviewIssue> issues = new ArrayList<>(report.issues());
+                issues.set(index, updated);
+                List<ImageReviewIssue> original = report.modelIssues() == null ? report.issues() : report.modelIssues();
+                if (issues.equals(original)) {
+                    Files.deleteIfExists(editsPath(output));
+                } else {
+                    EditedIssues changes = new EditedIssues(report.checkedAt(), issues);
+                    renders.write(editsPath(output), mapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(changes));
+                }
+                return read(output);
+            }
+        } catch (OverlappingFileLockException busy) {
+            // 同 JVM 和其他进程写入都使用同一份版本锁，避免覆盖并发修改。
+        }
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "该成图的质检记录正在更新，请稍后重试。");
+    }
+
+    /**
+     * 定位单个成图版本的人工修改文件，独立于原始模型报告。
+     *
+     * @param output 已发布的成图路径
+     * @return 人工修改记录的路径
+     */
+    private Path editsPath(Path output) {
+        return output.resolveSibling(output.getFileName() + ".review-edits.json");
+    }
+
+    /** 保存人工修改后的问题列表，仅在对应模型报告的审核时间一致时采用。 */
+    private record EditedIssues(
+            long checkedAt, // 原模型报告的审核完成时间
+            List<ImageReviewIssue> issues // 保留原始问题顺序及分类
+    ) {
     }
 
     /**

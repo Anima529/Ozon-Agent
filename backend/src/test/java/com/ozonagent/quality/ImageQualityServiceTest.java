@@ -5,6 +5,8 @@ import com.ozonagent.planning.model.ImagePlan;
 import com.ozonagent.planning.model.PlanCopy;
 import com.ozonagent.planning.model.PlanSourceMode;
 import com.ozonagent.planning.model.ProductImagePlan;
+import com.ozonagent.quality.dto.ReviewIssueEditRequest;
+import com.ozonagent.quality.model.ImageReviewIssue;
 import com.ozonagent.quality.model.ImageReviewReport;
 import com.ozonagent.quality.model.ImageReviewStatus;
 import com.ozonagent.quality.service.ImageQualityService;
@@ -14,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.ai.content.Media;
 import org.springframework.util.MimeType;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
@@ -22,9 +25,60 @@ import java.nio.file.Path;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ImageQualityServiceTest {
+    /**
+     * 在旧版双问题报告上分别编辑和回退，核对原文件、并发写入和其他成图版本的隔离。
+     *
+     * @param directory 隔离的质检报告目录
+     * @throws IOException 测试文件读写失败
+     */
+    @Test
+    void editsOneIssueAndRestoresModelTextWithoutInference(@TempDir Path directory) throws IOException {
+        ObjectMapper mapper = new ObjectMapper();
+        StubReasoning reasoning = new StubReasoning(List.of());
+        ImageQualityService quality = new ImageQualityService(reasoning, new ImageRenderStore(null, null, mapper), mapper);
+        Path first = directory.resolve("output.png");
+        Path other = directory.resolve("layout-v2.png");
+        Path modelFile = directory.resolve("output.png.review.json");
+        Files.writeString(modelFile, """
+                {"status":"NEEDS_CHANGES","model":"mock","checkedAt":42,"issues":[
+                 {"category":"FACT","location":"鞋底圆框","detail":"看不清纹路","correction":"移走圆框"},
+                 {"category":"COPY","location":"标题末尾","detail":"文字被截断","correction":"增加留白"}]}
+                """);
+        Files.copy(modelFile, directory.resolve("layout-v2.png.review.json"));
+        byte[] originalBytes = Files.readAllBytes(modelFile);
+        ImageReviewReport original = quality.read(first);
+        ImageReviewIssue firstIssue = original.issues().getFirst();
+
+        ReviewIssueEditRequest edit = new ReviewIssueEditRequest(42, firstIssue.detail(), firstIssue.correction(),
+                "引线与纹路未对应", "将引线指向可见的鞋底边缘");
+        ImageReviewReport edited = quality.editIssue(first, 0, edit);
+        assertEquals(original.issues(), edited.modelIssues());
+        assertEquals(edited, quality.read(first));
+        assertEquals(edited, quality.editIssue(first, 0, edit));
+        assertEquals(original, quality.read(other));
+        assertEquals(409, assertThrows(ResponseStatusException.class, () -> quality.editIssue(first, 0,
+                new ReviewIssueEditRequest(42, firstIssue.detail(), firstIssue.correction(), "另一条意见", "另一条建议")))
+                .getStatusCode().value());
+        assertEquals(400, assertThrows(ResponseStatusException.class, () -> quality.editIssue(first, 0,
+                new ReviewIssueEditRequest(42, edit.detail(), edit.correction(), " ", "保留鞋底")))
+                .getStatusCode().value());
+
+        quality.editIssue(first, 1, new ReviewIssueEditRequest(42, "文字被截断", "增加留白", "末字被截断", "右移边界"));
+        ImageReviewReport partial = quality.editIssue(first, 0, new ReviewIssueEditRequest(42, edit.detail(),
+                edit.correction(), firstIssue.detail(), firstIssue.correction()));
+        assertEquals(firstIssue, partial.issues().getFirst());
+        assertEquals("右移边界", partial.issues().get(1).correction());
+        quality.editIssue(first, 1, new ReviewIssueEditRequest(42, "末字被截断", "右移边界", "文字被截断", "增加留白"));
+        assertEquals(original, quality.read(first));
+        assertArrayEquals(originalBytes, Files.readAllBytes(modelFile));
+        assertEquals(0, reasoning.calls);
+    }
+
     /**
      * 同一成图复用审核结果。结构错误只在用户重试时重审，新版审核落在独立路径。
      *

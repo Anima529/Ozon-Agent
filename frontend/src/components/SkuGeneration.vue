@@ -490,12 +490,19 @@ onUnmounted(stopSubmitting)
         </div>
         <SkuImageReview
           v-if="statuses[image.imageId]?.artifactRevision"
+          :key="reviewKey(image.imageId)"
+          :sku-path="skuPath"
+          :image-id="image.imageId"
+          :version="version"
+          :revision="statuses[image.imageId].artifactRevision"
           :report="statuses[image.imageId]?.review"
           :busy="reviewing === reviewKey(image.imageId)"
           :error="reviewErrors[reviewKey(image.imageId)]"
           :previous="statuses[image.imageId]?.status !== 'COMPLETE'"
           :can-retry="statuses[image.imageId]?.status === 'COMPLETE' && (!reviewing || reviewing === reviewKey(image.imageId))"
           @retry="runImageReview(image.imageId, true)"
+          @saved="statuses[image.imageId].review = $event"
+          @refresh="restoreGeneration"
         />
       </article>
     </template>

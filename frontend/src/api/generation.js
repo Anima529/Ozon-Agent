@@ -64,6 +64,28 @@ export async function requestImageReview(skuPath, imageId, version, revision, re
 }
 
 /**
+ * 保存当前版本的一条质检意见，恢复原文也使用同一接口并检查编辑前的值。
+ *
+ * @param {string} skuPath 当前规格的 API 根路径
+ * @param {string} imageId 单图编号
+ * @param {string} version 套图计划版本
+ * @param {string} revision 已发布的成图版本
+ * @param {number} index 原报告问题序号
+ * @param {object} edit 修改前后的两项文字和原报告审核时间
+ * @returns {Promise<object>} 保存后的完整报告
+ */
+export async function saveReviewIssue(skuPath, imageId, version, revision, index, edit) {
+  const query = new URLSearchParams({ version, revision })
+  const path = `${skuPath}/generation/${encodeURIComponent(imageId)}/review/issues/${index}?${query}`
+  const response = await fetch(path, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(edit),
+  })
+  return readGenerationResponse(response)
+}
+
+/**
  * 下载固定套图版本的 ZIP，并复用接口错误提示处理缺图或状态变化。
  *
  * @param {string} skuPath 当前规格的 API 根路径
