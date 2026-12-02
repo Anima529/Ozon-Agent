@@ -1,0 +1,175 @@
+{
+  "offerId" : "872933703969",
+  "skuId" : "6091862192099",
+  "skuName" : "红民（方形）>30X30（4针幼儿园用）",
+  "reasoningModel" : "gpt-6.2-sol",
+  "images" : [ {
+    "imageId" : "image-1",
+    "type" : "MAIN",
+    "objective" : "展示当前规格的完整外观",
+    "composition" : "以规格原图为参考，将坐垫完整置于画面中央，保留方形轮廓、多色几何条纹和表面起伏。采用浅色简洁背景，标题置于上方，副标题使用统一的次级字号。",
+    "sourceMode" : "REFERENCE_GENERATION",
+    "materialId" : "sku",
+    "copy" : [ {
+      "factId" : "product-category",
+      "text" : "Подушка на стул"
+    }, {
+      "factId" : "vision-sku-1",
+      "text" : "Квадратная форма"
+    } ]
+  }, {
+    "imageId" : "image-2",
+    "type" : "DETAIL",
+    "objective" : "近距离展示坐垫表面的图案与起伏",
+    "composition" : "从规格原图裁取坐垫正面中央，放大同一区域内的几何条纹、平行隆起及其间的凹槽。局部占据画面主体，上方留出统一的文字区。",
+    "sourceMode" : "ORIGINAL_LAYOUT",
+    "materialId" : "sku",
+    "copy" : [ {
+      "factId" : "vision-sku-2",
+      "text" : "Цветные геометрические полосы"
+    }, {
+      "factId" : "vision-sku-3",
+      "text" : "Рельефная поверхность"
+    } ]
+  }, {
+    "imageId" : "image-3",
+    "type" : "FUNCTION",
+    "objective" : "展示坐垫系带在椅背上的固定位置",
+    "composition" : "从规格原图截取坐垫后角与白色椅背立柱相接处，放大可见的系带。保留相邻垫面和立柱，便于看清两者的连接位置，标题置于上方。",
+    "sourceMode" : "ORIGINAL_LAYOUT",
+    "materialId" : "sku",
+    "copy" : [ {
+      "factId" : "vision-sku-4",
+      "text" : "Завязки для крепления к спинке"
+    } ]
+  }, {
+    "imageId" : "image-4",
+    "type" : "DIMENSION",
+    "objective" : "标注坐垫本体的宽度和进深",
+    "composition" : "使用规格原图保留坐垫外轮廓，在垫面前沿和侧沿外侧分别布置标注线。宽度标注线从左前角对应位置到右前角对应位置，进深标注线从右前角对应位置到右后角对应位置，标注文字区留在轮廓外。",
+    "sourceMode" : "ORIGINAL_LAYOUT",
+    "materialId" : "sku",
+    "copy" : [ {
+      "factId" : "product-dimensions",
+      "text" : "30 × 30 см"
+    } ]
+  }, {
+    "imageId" : "image-5",
+    "type" : "SCENE",
+    "objective" : "展示当前规格在幼儿园环境中的摆放",
+    "composition" : "将坐垫铺在幼儿园活动区的椅面上，采用略俯视角度，让椅面和完整的坐垫轮廓位于前景。保留原款几何条纹和表面起伏，活动区背景简洁，上方留出标题空间。",
+    "sourceMode" : "REFERENCE_GENERATION",
+    "materialId" : "sku",
+    "copy" : [ {
+      "factId" : "sku-use",
+      "text" : "Для детского сада"
+    } ]
+  } ],
+  "omissions" : [ {
+    "type" : "SELLING_POINT",
+    "reason" : "当前规格可核实的外观与固定方式已分别在主图、细节图和功能图呈现。亚麻为页面级属性，现有证据未确认其适用于当前规格。"
+  } ],
+  "facts" : [ {
+    "id" : "product-category",
+    "attribute" : "产品类别",
+    "value" : "椅垫",
+    "unit" : null,
+    "skuId" : null,
+    "subject" : "页面商品属性",
+    "status" : "CONFIRMED",
+    "evidence" : [ {
+      "reference" : "description",
+      "excerpt" : "产品类别: 椅垫",
+      "position" : null
+    } ],
+    "reason" : null
+  }, {
+    "id" : "vision-sku-1",
+    "attribute" : "形状",
+    "value" : "方形",
+    "unit" : null,
+    "skuId" : "6091862192099",
+    "subject" : "白色椅子上的坐垫",
+    "status" : "CONFIRMED",
+    "evidence" : [ {
+      "reference" : "sku",
+      "excerpt" : "坐垫有四个角，外轮廓呈方形",
+      "position" : "画面中央，坐垫外沿"
+    } ],
+    "reason" : null
+  }, {
+    "id" : "vision-sku-2",
+    "attribute" : "颜色与图案",
+    "value" : "红、橙、绿、蓝、白等多色几何条纹",
+    "unit" : null,
+    "skuId" : "6091862192099",
+    "subject" : "方形坐垫",
+    "status" : "CONFIRMED",
+    "evidence" : [ {
+      "reference" : "sku",
+      "excerpt" : "平行排列的条纹中反复出现菱形、三角形和锯齿纹",
+      "position" : "坐垫整个正面"
+    } ],
+    "reason" : null
+  }, {
+    "id" : "vision-sku-3",
+    "attribute" : "表面结构",
+    "value" : "多条平行隆起",
+    "unit" : null,
+    "skuId" : "6091862192099",
+    "subject" : "方形坐垫",
+    "status" : "CONFIRMED",
+    "evidence" : [ {
+      "reference" : "sku",
+      "excerpt" : "坐垫表面由凹槽分隔成多条饱满的隆起",
+      "position" : "坐垫正面中央"
+    } ],
+    "reason" : null
+  }, {
+    "id" : "vision-sku-4",
+    "attribute" : "固定方式",
+    "value" : "系带绑在椅背立柱上",
+    "unit" : null,
+    "skuId" : "6091862192099",
+    "subject" : "方形坐垫",
+    "status" : "CONFIRMED",
+    "evidence" : [ {
+      "reference" : "sku",
+      "excerpt" : "靠近椅背的两个角各有一处可见绑带",
+      "position" : "画面上方和右侧，坐垫与白色椅背立柱相接处"
+    } ],
+    "reason" : null
+  }, {
+    "id" : "product-dimensions",
+    "attribute" : "本体尺寸",
+    "value" : "30×30",
+    "unit" : "cm",
+    "skuId" : "6091862192099",
+    "subject" : "商品本体",
+    "status" : "CONFIRMED",
+    "evidence" : [ {
+      "reference" : "skuList[0].name",
+      "excerpt" : "红民（方形）&gt;30X30（4针幼儿园用）",
+      "position" : null
+    }, {
+      "reference" : "description",
+      "excerpt" : "尺寸: 40X40cm（棉麻款）,45X45（棉麻款）,50X50（棉麻款）,30X30（4针幼儿园用）",
+      "position" : null
+    } ],
+    "reason" : null
+  }, {
+    "id" : "sku-use",
+    "attribute" : "规格用途",
+    "value" : "4针幼儿园用",
+    "unit" : null,
+    "skuId" : "6091862192099",
+    "subject" : "当前规格",
+    "status" : "CONFIRMED",
+    "evidence" : [ {
+      "reference" : "skuList[0].name",
+      "excerpt" : "红民（方形）&gt;30X30（4针幼儿园用）",
+      "position" : null
+    } ],
+    "reason" : null
+  } ]
+}

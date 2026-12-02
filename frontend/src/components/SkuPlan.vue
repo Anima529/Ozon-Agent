@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { requestImagePlan } from '../api/planning.js'
+import SkuGeneration from './SkuGeneration.vue'
 
 const props = defineProps({
   importId: {
@@ -16,19 +17,16 @@ const props = defineProps({
 const result = ref(null)
 const pending = ref(null)
 const error = ref('')
+const generationKey = ref(0)
 const factsById = computed(indexReferencedFacts)
-const imageTypeLabels = {
+const imageTypeLabels = new Map(Object.entries({
   MAIN: '主图',
   DETAIL: '细节图',
   SELLING_POINT: '卖点图',
   FUNCTION: '功能图',
   DIMENSION: '尺寸图',
   SCENE: '场景图',
-}
-const sourceModeLabels = {
-  ORIGINAL_LAYOUT: '原图排版',
-  REFERENCE_GENERATION: '带参考图生成',
-}
+}))
 
 /**
  * 建立当前计划内引用的事实索引，使用规划时保存的来源快照。
@@ -56,6 +54,7 @@ async function loadPlan(action) {
   error.value = ''
   try {
     result.value = await requestImagePlan(props.importId, props.skuId, action)
+    generationKey.value += 1
   } catch (failure) {
     error.value = failure.message
   } finally {
@@ -81,6 +80,20 @@ function materialUrl(materialId) {
   return `${result.value.skuPath}/material-bundle/${encodeURIComponent(materialId)}`
 }
 
+/**
+ * 将一张组合图兼顾的表达目标显示为工作台图型名称。
+ *
+ * @param {string[]} goals 后端返回的兼顾目标
+ * @returns {string} 可直接显示的图型名称列表
+ */
+function coverageLabels(goals) {
+  const labels = []
+  for (const type of goals) {
+    labels.push(imageTypeLabels.get(type) ?? type)
+  }
+  return labels.join('、')
+}
+
 onMounted(restorePlan)
 </script>
 
@@ -98,20 +111,25 @@ onMounted(restorePlan)
     <template v-if="result">
       <p>{{ result.plan.reasoningModel }} · 已规划 {{ result.plan.images.length }} 张</p>
       <article v-for="image in result.plan.images" :key="image.imageId" class="planned-image">
-        <h4>{{ imageTypeLabels[image.type] }}</h4>
+        <h4>{{ imageTypeLabels.get(image.type) ?? image.type }}</h4>
+        <p v-if="image.covers?.length">
+          同时覆盖 {{ coverageLabels(image.covers) }}
+        </p>
         <p>{{ image.objective }}</p>
         <p>{{ image.composition }}</p>
         <p>
-          {{ sourceModeLabels[image.sourceMode] }} ·
           <a :href="materialUrl(image.materialId)" target="_blank" rel="noreferrer">
             {{ image.materialId === 'sku' ? '查看规格原图' : '查看素材 ' + image.materialId }}
           </a>
         </p>
         <ul class="captions">
           <li v-for="(caption, index) in image.copy" :key="index">
-            <strong lang="ru">{{ caption.text }}</strong>
+            <strong v-if="caption.text" lang="ru">{{ caption.text }}</strong>
             <details v-if="factsById.has(caption.factId)">
-              <summary>来源 · {{ factsById.get(caption.factId).attribute }}</summary>
+              <summary>
+                来源 · {{ factsById.get(caption.factId).attribute }}
+                <span v-if="factsById.get(caption.factId).status === 'OBSERVED'"> · 模型识别</span>
+              </summary>
               <ul>
                 <li v-for="(source, sourceIndex) in factsById.get(caption.factId).evidence" :key="sourceIndex">
                   <a v-if="source.position" :href="materialUrl(source.reference)" target="_blank" rel="noreferrer">
@@ -129,12 +147,13 @@ onMounted(restorePlan)
         <h4>省略的图型</h4>
         <ul>
           <li v-for="entry in result.plan.omissions" :key="entry.type">
-            <strong>{{ imageTypeLabels[entry.type] }}</strong> · {{ entry.reason }}
+            <strong>{{ imageTypeLabels.get(entry.type) ?? entry.type }}</strong> · {{ entry.reason }}
           </li>
         </ul>
       </section>
     </template>
   </section>
+  <SkuGeneration v-if="result" :key="generationKey" :sku-path="result.skuPath" :images="result.plan.images" />
 </template>
 
 <style scoped>

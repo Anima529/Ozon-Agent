@@ -16,15 +16,17 @@ const result = ref(null)
 const pending = ref(null)
 const error = ref('')
 const receivedProgress = ref(false)
+const legacySharedImageReason = '共用图片观察，尚未归属当前规格。'
 const statusLabels = {
   CONFIRMED: '已确认',
-  MISSING: '待核实',
+  OBSERVED: '模型识别',
+  MISSING: '缺少依据',
   CONFLICTING: '存在冲突',
 }
 const groupedFacts = computed(groupFactsByImage)
 
 /**
- * 按图片素材 ID 归组，让同一张图的不同观察共用原图入口和缓存标记。
+ * 按图片素材 ID 归组，共用原图入口、缓存标记和规格归属提示。
  *
  * @returns {{textFacts: object[], imageGroups: object[]}} 用于渲染的文字事实和图片分组
  */
@@ -57,10 +59,17 @@ function groupFactsByImage() {
           title: imageTitle(reference),
           url: evidenceLink(reference),
           reused: reusedIds?.has(reference) ?? null,
+          referenceOnlyCount: 0,
           observations: [],
         })
       }
-      groups.get(reference).observations.push({ fact, evidence })
+      const group = groups.get(reference)
+      const referenceOnly = fact.status === 'OBSERVED' && fact.skuId !== props.skuId
+      if (referenceOnly) {
+        group.referenceOnlyCount += 1
+      }
+      const reason = referenceOnly && fact.reason?.trim() === legacySharedImageReason ? null : fact.reason
+      group.observations.push({ fact, evidence, referenceOnly, reason })
     }
   }
 
@@ -216,13 +225,23 @@ onMounted(restoreAnalysis)
           <span class="observation-count">{{ group.observations.length }} 条观察</span>
           <span v-if="group.reused === true" class="origin reused">复用结果</span>
           <span v-else-if="group.reused === false" class="origin fresh">本轮识别</span>
+          <span
+            v-if="group.referenceOnlyCount > 0"
+            class="observation-count"
+            title="这些观察描述图中的对象，尚无依据把它们用于当前规格的套图。"
+          >
+            {{ group.referenceOnlyCount === group.observations.length ? '仅供参考' : '部分观察仅供参考' }}
+          </span>
         </header>
         <dl class="image-observations">
-          <div v-for="{ fact, evidence } in group.observations" :key="fact.id" class="fact image-observation">
-            <dt>{{ fact.attribute }} · {{ statusLabels[fact.status] }}</dt>
+          <div v-for="{ fact, evidence, referenceOnly, reason } in group.observations" :key="fact.id" class="fact image-observation">
+            <dt>
+              {{ fact.attribute }} · {{ statusLabels[fact.status] }}
+              <span v-if="referenceOnly && group.referenceOnlyCount !== group.observations.length"> · 仅供参考</span>
+            </dt>
             <dd>
               <p v-if="fact.value">{{ fact.value }} {{ fact.unit }}</p>
-              <p v-if="fact.reason">{{ fact.reason }}</p>
+              <p v-if="reason">{{ reason }}</p>
               <ul>
                 <li v-for="(source, index) in evidence" :key="index">
                   {{ source.position }} · {{ source.excerpt }}

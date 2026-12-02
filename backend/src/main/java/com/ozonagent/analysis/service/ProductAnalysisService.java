@@ -74,7 +74,7 @@ public class ProductAnalysisService {
     }
 
     /**
-     * 从原始采集取文字事实。请求视觉分析时补充有来源的待核实项，再保存完整报告。
+     * 从原始采集取文字事实。请求视觉分析时补充有来源的图片观察，再保存完整报告。
      *
      * @param importId 已导入商品的标识
      * @param skuId 用户核对的规格标识
@@ -253,11 +253,9 @@ public class ProductAnalysisService {
             ImageObservation observation = finding.observation();
             FactEvidence evidence = new FactEvidence(finding.assetId(), observation.excerpt(), observation.position());
             boolean skuImage = "sku".equals(finding.assetId());
-            String reason = skuImage ? "规格图观察，需核对图中对象和标注。"
-                    : "共用页面图观察，需核对是否适用于当前规格。";
             ProductFact fact = new ProductFact(
                     "vision-" + finding.assetId() + "-" + index, observation.attribute(), observation.value(), observation.unit(),
-                    skuImage ? sku.skuId() : null, observation.subject(), FactStatus.MISSING, List.of(evidence), reason
+                    skuImage ? sku.skuId() : null, observation.subject(), FactStatus.OBSERVED, List.of(evidence), null
             );
             facts.add(SkuVisualEvidence.qualify(fact, sku.skuId(), sku.name()));
         }

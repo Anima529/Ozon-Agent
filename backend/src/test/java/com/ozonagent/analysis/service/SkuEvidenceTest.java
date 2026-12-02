@@ -3,7 +3,6 @@ package com.ozonagent.analysis.service;
 import com.ozonagent.analysis.model.FactEvidence;
 import com.ozonagent.analysis.model.FactStatus;
 import com.ozonagent.analysis.model.ProductFact;
-import com.ozonagent.planning.model.PlanImageType;
 import com.ozonagent.planning.service.ProductPlanValidator;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -47,6 +46,16 @@ class SkuEvidenceTest {
         assertEquals("本体口径", bottle.attribute());
         assertEquals("8", bottle.value());
         assertEquals("cm", bottle.unit());
+        ProductFact pliers = get(textFacts("鹰嘴21cm彩钛蓝路亚钳+黑色扣失手绳", "多功能路亚钳", "",
+                "鹰嘴16cm彩钛蓝路亚钳", "直嘴21cm彩钛蓝路亚钳"), "product-dimensions");
+        assertEquals(FactStatus.CONFIRMED, pliers.status());
+        assertEquals("本体规格长度", pliers.attribute());
+        assertEquals("21 см", new ProductPlanValidator().dimensionLabel(pliers, SKU));
+        assertEquals("skuList[0].name", pliers.evidence().getFirst().reference());
+        ProductFact straight = get(textFacts("直嘴21cm彩钛红路亚钳+黑色扣失手绳+布袋", "多功能路亚钳", "",
+                "直嘴21cm彩钛红路亚钳", "鹰嘴16cm彩钛红路亚钳"), "product-dimensions");
+        assertEquals("本体规格长度", straight.attribute());
+        assertEquals("21 см", new ProductPlanValidator().dimensionLabel(straight, SKU));
     }
 
     /** 验证单位缺失、单位冲突、包装参数和无测量对象的单个数字均保留核对状态。 */
@@ -63,11 +72,15 @@ class SkuEvidenceTest {
         assertEquals(FactStatus.CONFLICTING, explicitMismatch.status());
         ProductFact missingAxisUnit = get(textFacts("靠垫 1m×20×30cm", "靠垫", ""), "product-dimensions");
         assertEquals(FactStatus.CONFLICTING, missingAxisUnit.status());
-        ProductFact genericName = get(textFacts("鹰嘴21cm蓝路亚钳", "路亚钳", ""), "product-dimensions");
+        ProductFact genericName = get(textFacts("21cm", "路亚钳", ""), "product-dimensions");
         assertEquals(FactStatus.MISSING, genericName.status());
+        ProductFact moreThanOne = get(textFacts("路亚钳21cm 手柄6cm", "路亚钳", ""), "product-dimensions");
+        assertEquals(FactStatus.MISSING, moreThanOne.status());
+        ProductFact compatibility = get(textFacts("适配21cm搁板", "收纳盒", "", "适配16cm搁板"), "product-dimensions");
+        assertEquals(FactStatus.MISSING, compatibility.status());
     }
 
-    /** 验证同款原图可供局部及动作规划，共用图必须明确同款，营销或尺寸推断继续待核实。 */
+    /** 验证无需人工确认即可收录观察，共用图仍需有匹配规格的证据才能用于计划。 */
     @Test
     void matchesVisibleEvidenceToTheSelectedVariant() {
         String variant = "红色折叠款";
@@ -77,12 +90,14 @@ class SkuEvidenceTest {
                 null, variant), SKU, variant);
         ProductFact other = SkuVisualEvidence.qualify(observation("other", "images-3", "纹理", "编织纹样",
                 null, "黄色款"), SKU, variant);
-        ProductFact promotion = SkuVisualEvidence.qualify(observation("label", "sku", "表面结构", "抗菌防水",
+        ProductFact promotion = SkuVisualEvidence.qualify(observation("label", "sku", "宣传标注", "抗菌防水",
                 SKU, variant), SKU, variant);
-        assertEquals(FactStatus.CONFIRMED, detail.status());
+        assertEquals(FactStatus.OBSERVED, detail.status());
         assertEquals(SKU, operation.skuId());
-        assertEquals(FactStatus.MISSING, other.status());
-        assertEquals(FactStatus.MISSING, promotion.status());
+        assertEquals(FactStatus.OBSERVED, other.status());
+        assertNull(other.skuId());
+        assertNull(other.reason());
+        assertEquals(FactStatus.OBSERVED, promotion.status());
 
         List<ProductFact> text = textFacts(variant, "折叠置物架", "适用场景: 书房、工作台、12345");
         ProductFact scene = get(text, "product-scene");
@@ -90,11 +105,25 @@ class SkuEvidenceTest {
         ProductPlanValidator validator = new ProductPlanValidator();
         Map<String, ProductFact> facts = validator.eligibleFacts(List.of(detail, operation, other, promotion, scene),
                 SKU, Set.of("sku", "detailImages-2", "images-3"));
-        Map<PlanImageType, List<String>> coverage = validator.coverage(facts, SKU);
-        assertEquals(List.of("detail"), coverage.get(PlanImageType.DETAIL));
-        assertEquals(List.of("action"), coverage.get(PlanImageType.FUNCTION));
-        assertEquals(List.of("product-scene"), coverage.get(PlanImageType.SCENE));
+        assertTrue(facts.keySet().containsAll(Set.of("detail", "action", "product-scene")));
         assertFalse(facts.containsKey(other.id()));
+        assertTrue(facts.containsKey(promotion.id()));
+    }
+
+    /** 共用图明确写出同款本体时可供套装引用，其他款或包装的标注保留为图片观察。 */
+    @Test
+    void matchesSharedMeasurementToTheNamedProductInABundle() {
+        String baseName = "红色折叠置物架";
+        String selection = baseName + "+工具包";
+        ProductFact detail = new ProductFact("vision-size", "本体宽度", "45", "cm", null, baseName, FactStatus.OBSERVED,
+                List.of(new FactEvidence("detailImages-2", "45cm", "右卡片两侧边缘")), null);
+        ProductFact other = new ProductFact("vision-other", "本体宽度", "45", "cm", null, "蓝色折叠置物架", FactStatus.OBSERVED,
+                detail.evidence(), null);
+        ProductFact box = new ProductFact("vision-box", "包装宽度", "45", "cm", null, baseName, FactStatus.OBSERVED,
+                detail.evidence(), null);
+        assertEquals(SKU, SkuVisualEvidence.qualify(detail, SKU, selection).skuId());
+        assertNull(SkuVisualEvidence.qualify(other, SKU, selection).skuId());
+        assertNull(SkuVisualEvidence.qualify(box, SKU, selection).skuId());
     }
 
     /**
@@ -103,14 +132,18 @@ class SkuEvidenceTest {
      * @param name 平台导出的规格名
      * @param title 商品标题
      * @param description 商品原始属性字段
+     * @param otherNames 同商品的其他规格名
      * @return 当前规格提取出的事实列表
      */
-    private List<ProductFact> textFacts(String name, String title, String description) {
+    private List<ProductFact> textFacts(String name, String title, String description, String... otherNames) {
         ObjectNode source = mapper.createObjectNode();
         source.put("productName", title);
         source.put("description", description);
         JsonNode sku = mapper.createObjectNode().put("name", name);
         source.putArray("skuList").add(sku);
+        for (String otherName : otherNames) {
+            source.withArray("skuList").addObject().put("name", otherName);
+        }
         return new SkuTextFacts().extract(source, 0, SKU);
     }
 

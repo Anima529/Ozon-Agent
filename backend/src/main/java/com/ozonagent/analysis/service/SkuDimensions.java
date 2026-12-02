@@ -24,10 +24,12 @@ final class SkuDimensions {
             + "(?:" + MULTIPLICATION + AXIS + ")?(?![a-z\\d件套层包片枚个针号孔]|" + MULTIPLICATION + "\\d)");
     private static final Pattern LABELLED_AXIS = Pattern.compile("(?iu)(高度|杯高|口径|直径|长度|全长|宽度|厚度|长|宽|高|厚)"
             + "\\h*[:：]?\\h*(" + NUMBER + ")\\h*(" + UNIT + ")(?![a-z])");
-    private static final Pattern ANY_LENGTH = Pattern.compile("(?iu)" + NUMBER + "\\h*(?:" + UNIT + ")(?![a-z])");
+    private static final Pattern ANY_LENGTH = Pattern.compile("(?iu)(?<![a-z0-9.,+−-])(" + NUMBER + ")\\h*(" + UNIT + ")(?![a-z0-9])");
     private static final Pattern DIMENSION_FIELD = Pattern.compile("(?imu)^\\h*(?:(?:商品|产品|本体)\\h*)?尺寸"
             + "(?:\\h*[(（](" + UNIT + ")[)）])?\\h*[:：]\\h*([^\\r\\n]+)");
     private static final Pattern PACKAGING = Pattern.compile("包装|外箱|外盒|彩盒|纸箱|盒尺寸|袋尺寸|盒装|袋装|package", Pattern.CASE_INSENSITIVE);
+    private static final Pattern EXTERNAL_MEASUREMENT = Pattern.compile("适配|适用|兼容|接口|配套|以内|以上|以下|\\bfor\\b",
+            Pattern.CASE_INSENSITIVE);
 
     /**
      * 从选定 SKU 读本体规格。裸规格的单位仅在同一尺寸字段有明确一致标记且可匹配选项时补齐。
@@ -41,7 +43,7 @@ final class SkuDimensions {
     static ProductFact extract(String skuName, String description, String skuId, FactEvidence skuEvidence) {
         String normalizedSku = Normalizer.normalize(skuName, Normalizer.Form.NFKC);
         // 加号后的附件与包装规格不能替代本体尺寸。
-        String sizeContext = normalizedSku.split("\\+", 2)[0];
+        String sizeContext = bodyName(normalizedSku);
         List<Measurement> sizes = tuples(sizeContext);
         boolean packaging = PACKAGING.matcher(sizeContext).find();
         if (sizes.size() == 1 && !packaging) {
@@ -56,9 +58,49 @@ final class SkuDimensions {
                 return fact(skuId, "本体" + axis, value, unit, FactStatus.CONFIRMED, List.of(skuEvidence), null);
             }
         }
+        if (sizes.isEmpty() && !packaging) {
+            Measurement nominalLength = nominalLength(sizeContext);
+            if (nominalLength != null) {
+                return fact(skuId, "本体规格长度", nominalLength.value(), nominalLength.unit(), FactStatus.CONFIRMED,
+                        List.of(skuEvidence), null);
+            }
+        }
         boolean hasClue = !sizes.isEmpty() || ANY_LENGTH.matcher(normalizedSku).find();
         String reason = hasClue ? "规格名称包含尺寸线索，需确认测量对象及单位。" : "需核实选定 SKU 对应的商品本体尺寸。";
         return fact(skuId, "本体尺寸", null, null, FactStatus.MISSING, hasClue ? List.of(skuEvidence) : List.of(), reason);
+    }
+
+    /**
+     * 读取本体规格名中唯一带长度单位的数值。选项本身可以作为标称依据，量取端点仍须由原图提供。
+     *
+     * @param selected 选定规格名中本体部分的规范化文字
+     * @return 可归属于选定规格的长度，名称有歧义时返回空
+     */
+    private static Measurement nominalLength(String selected) {
+        Matcher size = ANY_LENGTH.matcher(selected);
+        if (!size.find() || EXTERNAL_MEASUREMENT.matcher(selected).find()) {
+            return null;
+        }
+        String value = positiveNumber(size.group(1));
+        String unit = metricUnit(size.group(2));
+        if (value == null || size.find()) {
+            return null;
+        }
+        String namePattern = size.replaceFirst("#").replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
+        if (namePattern.codePoints().noneMatch(Character::isLetter)) {
+            return null;
+        }
+        return new Measurement(value, unit, false);
+    }
+
+    /**
+     * 提取规格名中本体部分，组合项单独处理。
+     *
+     * @param name 已规范化的规格名
+     * @return 加号前的规格文字
+     */
+    private static String bodyName(String name) {
+        return name.split("\\+", 2)[0];
     }
 
     /**

@@ -1,0 +1,79 @@
+/**
+ * 加载当前套图进度或推进固定版本下的一张图。
+ *
+ * @param {string} skuPath 当前规格的 API 根路径
+ * @param {string|undefined} imageId 指定时推进该图，否则只读取状态
+ * @param {string|undefined} version 当前套图版本
+ * @param {object|undefined} layout 当前单图的原图排版配置，指定时只进行本地排版
+ * @param {boolean} modelFinal 是否为已有历史图启动模型整图生成
+ * @returns {Promise<object>} 当前计划或单图的状态
+ */
+export async function requestGeneration(skuPath, imageId, version, layout, modelFinal = false) {
+  let path = `${skuPath}/generation`
+  const options = {}
+  if (imageId) {
+    const imagePath = `/${encodeURIComponent(imageId)}`
+    if (layout) {
+      path += `${imagePath}/layout`
+      options.method = 'PUT'
+      options.headers = { 'Content-Type': 'application/json' }
+      options.body = JSON.stringify(layout)
+    } else {
+      path += imagePath
+      options.method = 'POST'
+    }
+    path += `?version=${encodeURIComponent(version)}`
+    if (!layout && modelFinal) {
+      path += '&modelFinal=true'
+    }
+  }
+
+  return readGenerationResponse(await fetch(path, options))
+}
+
+/**
+ * 提交选定图片的一次明确重生成，并携带旧版本和本次点击编号。
+ *
+ * @param {string} skuPath 当前规格的 API 根路径
+ * @param {string} imageId 要重新生成的图片编号
+ * @param {string} version 当前套图版本
+ * @param {string} attemptId 用户看到的单图旧操作版本
+ * @param {string} revisionId 本次重生成的独立操作编号
+ * @returns {Promise<object>} 新版或已经提交过的版本状态
+ */
+export async function requestRegeneration(skuPath, imageId, version, attemptId, revisionId) {
+  const query = new URLSearchParams({ version, attemptId, revisionId })
+  const path = `${skuPath}/generation/${encodeURIComponent(imageId)}/regenerate?${query}`
+  return readGenerationResponse(await fetch(path, { method: 'POST' }))
+}
+
+/**
+ * 查询已经提交的单图操作，未提交的图片保持待生成。
+ *
+ * @param {string} skuPath 当前规格的 API 根路径
+ * @param {string} imageId 已有操作记录的单图编号
+ * @param {string} version 当前套图版本
+ * @returns {Promise<object>} 当前单图操作状态
+ */
+export async function queryGeneration(skuPath, imageId, version) {
+  const path = `${skuPath}/generation/${encodeURIComponent(imageId)}/query?version=${encodeURIComponent(version)}`
+  return readGenerationResponse(await fetch(path, { method: 'POST' }))
+}
+
+/**
+ * 读取生成接口结果，保留后端提供的具体错误。
+ *
+ * @param {Response} response 工作台请求收到的响应
+ * @returns {Promise<object>} 单图进度或当前计划状态
+ */
+async function readGenerationResponse(response) {
+  if (!response.ok) {
+    let message = `图片生成操作失败（HTTP ${response.status}）`
+    if (response.headers.get('content-type')?.includes('json')) {
+      const problem = await response.json()
+      message = problem.detail || message
+    }
+    throw new Error(message)
+  }
+  return response.json()
+}

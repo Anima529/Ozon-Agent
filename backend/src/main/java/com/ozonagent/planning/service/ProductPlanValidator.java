@@ -3,43 +3,38 @@ package com.ozonagent.planning.service;
 import com.ozonagent.analysis.model.FactEvidence;
 import com.ozonagent.analysis.model.FactStatus;
 import com.ozonagent.analysis.model.ProductFact;
+import com.ozonagent.analysis.service.ImageMeasurements;
 import com.ozonagent.planning.model.ImagePlan;
 import com.ozonagent.planning.model.OmittedImageType;
 import com.ozonagent.planning.model.PlanCopy;
 import com.ozonagent.planning.model.PlanDraft;
-import com.ozonagent.planning.model.PlanImageType;
 import com.ozonagent.planning.model.PlanSourceMode;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
-import java.util.EnumMap;
-import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** 确定规划可以使用的事实，并校验图型、素材和俄语文案的引用。 */
+/** 校验套图的结构、当前规格素材、文案引用与参数来源。 */
 @Component
 public class ProductPlanValidator {
+    private static final String DIMENSION_FACT_ID = "product-dimensions";
     private static final Pattern RUSSIAN_LETTER = Pattern.compile("\\p{IsCyrillic}");
-    private static final Pattern OTHER_LETTER = Pattern.compile("[\\p{L}&&[^\\p{IsCyrillic}]]");
     private static final String MEASUREMENT_AXIS = "[0-9]+(?:[.,][0-9]+)?";
-    private static final Pattern MEASUREMENT_VALUE = Pattern.compile(MEASUREMENT_AXIS + "(?:\\s*×\\s*" + MEASUREMENT_AXIS + "){0,2}");
-    // 数值由尺寸事实渲染。阻止自由文案中常见的尺寸单位与拼写出来的件数。
-    private static final Pattern FREE_TEXT_PARAMETER = Pattern.compile(
-            "(?iuU)\\p{N}|\\b(?:один|одна|одно|одну|одн(?:ого|ой|им|ом)|дв[ае]|двух|три|тр[её]х|"
-                    + "четыр\\p{L}*|пят\\p{L}*|шест\\p{L}*|семь|семи|восемь|восьми|девят\\p{L}*|"
-                    + "десят\\p{L}*|дюжин\\p{L}*|пар[ауыой]|штук\\p{L}*|"
-                    + "мм|см|кг|мл|миллиметр\\p{L}*|сантиметр\\p{L}*|литр\\p{L}*|килограмм\\p{L}*)\\b");
+    private static final String AXIS_SEPARATOR = "\\h*[×xXхХ*✕]\\h*";
+    private static final Pattern MEASUREMENT_VALUE = Pattern.compile(MEASUREMENT_AXIS + "(?:" + AXIS_SEPARATOR + MEASUREMENT_AXIS + "){0,2}");
+    private static final Pattern CAPTION_MEASUREMENT = Pattern.compile(
+            "(?iu)(?<![\\p{L}\\p{N}.,+-])(" + MEASUREMENT_AXIS + "(?:" + AXIS_SEPARATOR + MEASUREMENT_AXIS
+                    + "){0,2})\\h*(毫米|厘米|公分|米|mm|cm|m|мм|см|м)(?![\\p{L}\\p{N}])");
     private static final Map<String, String> DIMENSION_UNITS = Map.of(
-            "mm", "мм", "毫米", "мм", "cm", "см", "厘米", "см", "m", "м", "米", "м");
-    private static final Set<String> DIRECT_USE = Set.of("功能", "用途", "规格用途", "适用用途", "使用方式", "使用动作",
-            "操作动作", "固定方式", "摆放位置");
-    private static final Set<String> DIRECT_SCENE = Set.of("规格用途", "适用场景", "适用用途", "使用场景", "实拍场景", "摆放位置");
-    private static final Set<String> PRODUCT_CONTEXT = Set.of("product-category", "product-title", "sku-name");
-    private static final Pattern DETAIL_ATTRIBUTE = Pattern.compile("(?:纹理|接缝|缝线|装饰|图案|表面结构|侧面结构|边缘结构|局部结构)$");
+            "mm", "мм", "毫米", "мм", "мм", "мм", "cm", "см", "厘米", "см", "公分", "см", "см", "см",
+            "m", "м", "米", "м", "м", "м");
 
     /**
      * 从分析报告中挑出有证据的已确认事实。共用图必须明确归到当前 SKU 才能支持文案。
@@ -54,7 +49,7 @@ public class ProductPlanValidator {
     ) {
         Map<String, ProductFact> usable = new LinkedHashMap<>();
         for (ProductFact fact : candidates) {
-            if (fact == null || fact.status() != FactStatus.CONFIRMED || blank(fact.id())
+            if (fact == null || (fact.status() != FactStatus.CONFIRMED && fact.status() != FactStatus.OBSERVED) || blank(fact.id())
                     || blank(fact.attribute()) || blank(fact.value()) || blank(fact.subject()) || fact.evidence() == null) {
                 continue;
             }
@@ -89,51 +84,58 @@ public class ProductPlanValidator {
     }
 
     /**
-     * 找出可以标注在尺寸图上的本体测量值。规格名称和包装数值不参与。
+     * 格式化文字规格或已归属当前款的原图标注，供需要尺寸文案的画面引用。
      *
      * @param fact 已通过商品事实筛选的一条记录
      * @param skuId 当前选定规格
-     * @return 俄语尺寸标注，缺少独立的本体测量证据时为空
+     * @return 俄语尺寸标注，缺少当前款对应的数值及单位时为空
      */
     public String dimensionLabel(ProductFact fact, String skuId) {
-        if (!"product-dimensions".equals(fact.id()) || !skuId.equals(fact.skuId())
-                || !"商品本体".equals(fact.subject()) || blank(fact.unit())
+        if (fact == null || !skuId.equals(fact.skuId()) || blank(fact.unit()) || blank(fact.value())
                 || !MEASUREMENT_VALUE.matcher(fact.value()).matches()) {
             return null;
         }
-        String unit = DIMENSION_UNITS.get(fact.unit());
-        return unit == null ? null : fact.value().replace('.', ',').replaceAll("\\s*×\\s*", " × ") + " " + unit;
+        boolean text = fact.status() == FactStatus.CONFIRMED && DIMENSION_FACT_ID.equals(fact.id()) && "商品本体".equals(fact.subject());
+        boolean image = fact.status() == FactStatus.OBSERVED && ImageMeasurements.hasExplicitLabel(fact);
+        String unit = DIMENSION_UNITS.get(fact.unit().strip().toLowerCase(Locale.ROOT));
+        if ((!text && !image) || unit == null) {
+            return null;
+        }
+        return fact.value().replace('.', ',').replaceAll(AXIS_SEPARATOR, " × ") + " " + unit;
     }
 
     /**
-     * 为需要具体证据的图型列出可引用的事实。规划和省略校验共用同一套规则。
+     * 汇集可用尺寸及其规范写法。相同测量对象和属性存在不同图上读数时，保留观察供查看并排除其标注权限。
      *
      * @param usableFacts 当前 SKU 已核实且可定位的事实
      * @param skuId 当前选定规格
-     * @return 有明确依据的图型及其事实 ID
+     * @return 按事实 ID 索引的俄语尺寸文案，缺少本体尺寸时为空
      */
-    public Map<PlanImageType, List<String>> coverage(Map<String, ProductFact> usableFacts, String skuId) {
-        Map<PlanImageType, List<String>> evidence = new EnumMap<>(PlanImageType.class);
+    public Map<String, String> dimensionLabels(Map<String, ProductFact> usableFacts, String skuId) {
+        Map<String, String> labels = new LinkedHashMap<>();
+        Map<List<String>, Set<String>> readings = new LinkedHashMap<>();
         for (ProductFact fact : usableFacts.values()) {
-            if (DETAIL_ATTRIBUTE.matcher(fact.attribute()).find()
-                    && fact.evidence().stream().anyMatch(source -> !blank(source.position()))) {
-                evidence.computeIfAbsent(PlanImageType.DETAIL, ignored -> new ArrayList<>()).add(fact.id());
+            String label = dimensionLabel(fact, skuId);
+            if (label == null) {
+                continue;
             }
-            if (DIRECT_USE.contains(fact.attribute())) {
-                evidence.computeIfAbsent(PlanImageType.FUNCTION, ignored -> new ArrayList<>()).add(fact.id());
-            }
-            if (DIRECT_SCENE.contains(fact.attribute())) {
-                evidence.computeIfAbsent(PlanImageType.SCENE, ignored -> new ArrayList<>()).add(fact.id());
-            }
-            if (dimensionLabel(fact, skuId) != null) {
-                evidence.computeIfAbsent(PlanImageType.DIMENSION, ignored -> new ArrayList<>()).add(fact.id());
+            labels.put(fact.id(), label);
+            if (fact.status() == FactStatus.OBSERVED) {
+                List<String> part = List.of(fact.subject().strip(), fact.attribute().strip());
+                readings.computeIfAbsent(part, ignored -> new HashSet<>()).add(label);
             }
         }
-        return evidence;
+        for (ProductFact fact : usableFacts.values()) {
+            if (fact.status() == FactStatus.OBSERVED && labels.containsKey(fact.id())
+                    && readings.get(List.of(fact.subject().strip(), fact.attribute().strip())).size() > 1) {
+                labels.remove(fact.id());
+            }
+        }
+        return labels;
     }
 
     /**
-     * 校验图型分工、选定 SKU 素材和逐句证据，按已核实事实填充尺寸文案。
+     * 校验每张图的数据和证据，保留模型的图型、排序和自由构图。
      *
      * @param draft 模型提交的结构化套图草稿
      * @param usableFacts 当前规格可供引用的事实索引
@@ -142,131 +144,145 @@ public class ProductPlanValidator {
      * @return 文案和引用经过检查的套图结构
      */
     public PlanDraft validate(PlanDraft draft, Map<String, ProductFact> usableFacts, Set<String> allowedMaterials, String skuId) {
-        if (draft == null || draft.images() == null || draft.images().isEmpty() || draft.omissions() == null) {
-            throw new IllegalArgumentException("必须返回 images 和 omissions，且 images 至少包含主图");
+        if (draft == null || draft.images() == null || draft.images().isEmpty()) {
+            throw new IllegalArgumentException("images 至少要包含一张可执行的计划图");
         }
-        EnumSet<PlanImageType> accountedFor = EnumSet.noneOf(PlanImageType.class);
-        Map<PlanImageType, List<String>> supportedTypes = coverage(usableFacts, skuId);
+        Set<String> includedTypes = new HashSet<>();
         List<ImagePlan> checked = new ArrayList<>();
+        Map<String, String> dimensionLabels = dimensionLabels(usableFacts, skuId);
         for (ImagePlan image : draft.images()) {
-            if (image == null || image.type() == null) {
+            if (image == null || blank(image.type())) {
                 throw new IllegalArgumentException("图片类型缺失");
             }
-            boolean firstImage = checked.isEmpty();
-            boolean mainImage = image.type() == PlanImageType.MAIN;
-            if (mainImage != firstImage) {
-                throw new IllegalArgumentException("套图须安排一张 MAIN 主图并放在第一张");
-            }
-            accountedFor.add(image.type());
+            String type = image.type().strip();
             validateMaterial(image, allowedMaterials);
-            List<PlanCopy> captions = validateCopy(image, usableFacts, supportedTypes.getOrDefault(image.type(), List.of()), skuId);
+            List<PlanCopy> captions = validateCopy(image, usableFacts, skuId, dimensionLabels);
+            boolean hasDimension = captions.stream().anyMatch(copy -> dimensionLabels.containsKey(copy.factId()));
+            List<String> additionalGoals = PlanCoverage.additionalGoals(image, hasDimension);
+            includedTypes.add(PlanCoverage.normalize(type));
+            includedTypes.addAll(additionalGoals);
             String imageId = "image-" + (checked.size() + 1);
-            checked.add(new ImagePlan(imageId, image.type(), image.objective(), image.composition(),
-                    image.sourceMode(), image.materialId(), captions));
+            checked.add(new ImagePlan(imageId, type, image.objective(), image.composition(),
+                    PlanSourceMode.REFERENCE_GENERATION, image.materialId(), captions, null, additionalGoals));
         }
 
         List<OmittedImageType> omissions = new ArrayList<>();
-        for (OmittedImageType omission : draft.omissions()) {
-            if (omission == null || omission.type() == null || blank(omission.reason()) || !accountedFor.add(omission.type())) {
-                throw new IllegalArgumentException("省略项缺少图型或原因，或与其他图型重复");
+        if (draft.omissions() != null) {
+            for (OmittedImageType omission : draft.omissions()) {
+                if (omission != null && !blank(omission.type()) && !blank(omission.reason())
+                        && includedTypes.add(PlanCoverage.normalize(omission.type()))) {
+                    omissions.add(omission);
+                }
             }
-            if (supportedTypes.containsKey(omission.type())) {
-                throw new IllegalArgumentException(omission.type() + " 已有可核实的依据，须为该图型安排明确的表达任务");
-            }
-            omissions.add(omission);
-        }
-        if (!accountedFor.equals(EnumSet.allOf(PlanImageType.class))) {
-            throw new IllegalArgumentException("每种图型都需在 images 或 omissions 说明");
         }
         return new PlanDraft(List.copyOf(checked), List.copyOf(omissions));
     }
 
     /**
-     * 校验构图内容与参考素材是否齐备，以及各图型要求的底图方式。
+     * 确认图像请求具有可执行的构图和当前规格的参考素材。
      *
      * @param image 当前单图草稿
      * @param allowedMaterials 已确认可用的本地素材 ID
      */
     private void validateMaterial(ImagePlan image, Set<String> allowedMaterials) {
-        PlanImageType type = image.type();
-        if (blank(image.objective()) || blank(image.composition()) || image.sourceMode() == null
+        if (blank(image.objective()) || blank(image.composition())
                 || blank(image.materialId()) || !allowedMaterials.contains(image.materialId())) {
-            throw new IllegalArgumentException(type + " 缺少构图信息或引用了当前规格不可用的图片");
-        }
-        if (type == PlanImageType.MAIN && !"sku".equals(image.materialId())) {
-            throw new IllegalArgumentException("MAIN 必须使用选定规格原图");
-        }
-        if ((type == PlanImageType.MAIN || type == PlanImageType.SCENE)
-                && image.sourceMode() != PlanSourceMode.REFERENCE_GENERATION) {
-            throw new IllegalArgumentException(type + " 须使用带参考图生成");
-        }
-        if ((type == PlanImageType.DETAIL || type == PlanImageType.DIMENSION)
-                && image.sourceMode() != PlanSourceMode.ORIGINAL_LAYOUT) {
-            throw new IllegalArgumentException(type + " 须使用原图排版");
+            throw new IllegalArgumentException(image.type() + " 缺少构图信息或引用了当前规格不可用的图片");
         }
     }
 
     /**
-     * 核对单图文案的来源。只允许从独立尺寸事实渲染尺寸数字。
+     * 核对图片所用的来源和实际要写入画面的参数。空文案可仅为画面提供证据。
      *
      * @param image 当前单图草稿
      * @param usableFacts 当前 SKU 允许引用的已核实事实
-     * @param typeEvidence 直接支持该图型的事实 ID
      * @param skuId 当前选定规格
+     * @param dimensionLabels 当前款无冲突的可用尺寸及其俄语写法
      * @return 可展示的俄语文案及对应事实 ID
      */
-    private List<PlanCopy> validateCopy(ImagePlan image, Map<String, ProductFact> usableFacts,
-                                        List<String> typeEvidence, String skuId) {
-        if (image.copy() == null || image.copy().isEmpty() || image.copy().size() > 3) {
-            throw new IllegalArgumentException(image.type() + " 须提供 1 至 3 条有事实引用的文案");
-        }
+    private List<PlanCopy> validateCopy(ImagePlan image, Map<String, ProductFact> usableFacts, String skuId,
+                                        Map<String, String> dimensionLabels) {
+        List<PlanCopy> copyEntries = image.copy() == null ? List.of() : image.copy();
         List<PlanCopy> checked = new ArrayList<>();
-        boolean hasSpecificEvidence = false;
-        for (PlanCopy copy : image.copy()) {
-            ProductFact fact = copy == null ? null : usableFacts.get(copy.factId());
+        boolean dimensionImage = "DIMENSION".equals(PlanCoverage.normalize(image.type()));
+        String selectedSize = dimensionLabels.get(DIMENSION_FACT_ID);
+        boolean hasDimension = false;
+        for (PlanCopy copy : copyEntries) {
+            ProductFact fact = copy == null || blank(copy.factId()) ? null : usableFacts.get(copy.factId());
             if (fact == null) {
                 throw new IllegalArgumentException(image.type() + " 的文案引用了未知、未确认或不适用当前 SKU 的事实");
             }
-            if (image.type() == PlanImageType.DIMENSION) {
-                String label = dimensionLabel(fact, skuId);
-                if (label == null || !blank(copy.text())) {
-                    throw new IllegalArgumentException("DIMENSION 须引用已核实的当前 SKU 本体尺寸，并留空 text");
-                }
-                checked.add(new PlanCopy(fact.id(), label));
+            String text = copy.text() == null ? "" : copy.text().strip();
+            String label = dimensionLabels.get(fact.id());
+            if (label != null) {
+                checked.add(new PlanCopy(fact.id(), normalizeDimensionCopy(text, label, fact, skuId)));
+                hasDimension = true;
                 continue;
             }
-            if (dimensionLabel(fact, skuId) != null || blank(copy.text())
-                    || !RUSSIAN_LETTER.matcher(copy.text()).find() || OTHER_LETTER.matcher(copy.text()).find()
-                    || FREE_TEXT_PARAMETER.matcher(copy.text()).find()) {
-                throw new IllegalArgumentException(image.type() + " 须用简短俄语，文案不可自由填写参数或件数");
+            String slot = image.type() + " 第 " + (checked.size() + 1) + " 条文案";
+            if (fact.status() == FactStatus.OBSERVED && ImageMeasurements.hasExplicitLabel(fact)) {
+                throw new IllegalArgumentException(slot + "引用的图上尺寸存在冲突或缺少当前规格依据");
             }
-            hasSpecificEvidence |= supportsImageType(image, fact, typeEvidence);
-            checked.add(new PlanCopy(fact.id(), copy.text().strip()));
+            if (!text.isEmpty() && CaptionParameters.hasUnsupportedParameter(text, fact, skuId)) {
+                Matcher measurement = CAPTION_MEASUREMENT.matcher(text);
+                if (selectedSize != null && measurement.find()) {
+                    // 任意图型里的纯尺寸标注均可归回当前规格中与数值、单位完全一致的事实。
+                    if (measurement.start() == 0 && measurement.end() == text.length() && selectedSize.equals(formatMeasurement(measurement))) {
+                        checked.add(new PlanCopy(DIMENSION_FACT_ID, selectedSize));
+                        hasDimension = true;
+                        continue;
+                    }
+                    throw new IllegalArgumentException(slot + " 含参数，须引用 " + DIMENSION_FACT_ID
+                            + "（" + selectedSize + "），尺寸文案可留空由程序填写");
+                }
+                throw new IllegalArgumentException(slot + "不可自由填写参数或件数，引用 " + fact.id() + " 无法支持这些参数");
+            }
+            if (!text.isEmpty() && !RUSSIAN_LETTER.matcher(text).find()) {
+                throw new IllegalArgumentException(slot + " 缺少俄语文字，若仅供画面参考可留空");
+            }
+            checked.add(new PlanCopy(fact.id(), text));
         }
-        if ((image.type() == PlanImageType.FUNCTION || image.type() == PlanImageType.SCENE
-                || image.type() == PlanImageType.DETAIL && !typeEvidence.isEmpty()) && !hasSpecificEvidence) {
-            throw new IllegalArgumentException(image.type() + " 须引用支持其表达任务的事实和相应素材");
+        if (dimensionImage && !hasDimension) {
+            throw new IllegalArgumentException("DIMENSION 须引用已核实的当前 SKU 本体尺寸");
         }
         return List.copyOf(checked);
     }
 
     /**
-     * 校验事实是否适合当前图型。有直接证据时优先采用，商品名只支持品类固有的普通用途。
+     * 核对数值和单位后规范尺寸写法，保留模型在标注周围安排的文字。
      *
-     * @param image 单图计划
-     * @param fact 文案引用的已核实事实
-     * @param typeEvidence 直接支持该图型的事实 ID
-     * @return 当前事实可以支持图型表达时为 true
+     * @param text 模型写出的尺寸文案，可为空
+     * @param label 已核实尺寸的规范俄语写法
+     * @param fact 该文案引用的已核实本体尺寸事实
+     * @param skuId 当前选定规格
+     * @return 覆盖了规范尺寸值的文案
      */
-    private boolean supportsImageType(ImagePlan image, ProductFact fact, List<String> typeEvidence) {
-        if (typeEvidence.isEmpty()) {
-            return PRODUCT_CONTEXT.contains(fact.id());
+    private String normalizeDimensionCopy(String text, String label, ProductFact fact, String skuId) {
+        if (text.isEmpty()) {
+            return label;
         }
-        if (!typeEvidence.contains(fact.id())) {
-            return false;
+        Matcher measurement = CAPTION_MEASUREMENT.matcher(text);
+        if (!measurement.find() || !label.equals(formatMeasurement(measurement))) {
+            throw new IllegalArgumentException("尺寸文案的数值或单位不符，证据为 " + label + "，也可将 text 留空");
         }
-        return image.type() != PlanImageType.DETAIL || fact.evidence().stream()
-                .anyMatch(source -> image.materialId().equals(source.reference()) && !blank(source.position()));
+        String before = text.substring(0, measurement.start());
+        String after = text.substring(measurement.end());
+        if (CaptionParameters.hasUnsupportedParameter(before + " " + after, fact, skuId)) {
+            throw new IllegalArgumentException("尺寸文案含其他无独立来源的参数，只可使用已核实的 " + label);
+        }
+        return before + label + after;
+    }
+
+    /**
+     * 统一匹配到的乘号、小数分隔符和长度单位，保持原数值与单位含义。
+     *
+     * @param measurement 已定位到一处尺寸表达式的匹配结果
+     * @return 用于比对同一规格事实的俄语尺寸文本
+     */
+    private String formatMeasurement(Matcher measurement) {
+        String axes = measurement.group(1).replace('.', ',').replaceAll(AXIS_SEPARATOR, " × ");
+        String unit = DIMENSION_UNITS.get(measurement.group(2).toLowerCase(Locale.ROOT));
+        return axes + " " + unit;
     }
 
     /**

@@ -1,0 +1,394 @@
+package com.ozonagent.generation;
+
+import com.ozonagent.analysis.model.FactEvidence;
+import com.ozonagent.analysis.model.FactStatus;
+import com.ozonagent.analysis.model.ProductAnalysis;
+import com.ozonagent.analysis.model.ProductFact;
+import com.ozonagent.analysis.service.ProductAnalysisService;
+import com.ozonagent.analysis.service.SkuTextFacts;
+import com.ozonagent.analysis.service.SourceImageReview;
+import com.ozonagent.generation.model.ImageProviderReply;
+import com.ozonagent.generation.model.ImageProviderReply.LookupOutcome;
+import com.ozonagent.generation.model.ImageCrop;
+import com.ozonagent.generation.model.ImageLayout;
+import com.ozonagent.generation.model.ImageRenderView;
+import com.ozonagent.generation.model.LayoutPoint;
+import com.ozonagent.generation.model.MeasurementLine;
+import com.ozonagent.generation.model.RenderStatus;
+import com.ozonagent.generation.model.StoredImageRender;
+import com.ozonagent.generation.service.ImageGenerationGateway;
+import com.ozonagent.generation.service.ImageGenerationPrompt;
+import com.ozonagent.generation.service.ProductGenerationService;
+import com.ozonagent.generation.service.ProductImageRenderer;
+import com.ozonagent.planning.model.ImagePlan;
+import com.ozonagent.planning.model.PlanCopy;
+import com.ozonagent.planning.model.PlanSourceMode;
+import com.ozonagent.planning.model.ProductImagePlan;
+import com.ozonagent.product.model.ProductImageSource;
+import com.ozonagent.product.model.SkuAsset;
+import com.ozonagent.product.model.SkuMaterial;
+import com.ozonagent.product.model.SkuMaterialBundle;
+import com.ozonagent.product.service.ProductImportService;
+import com.ozonagent.product.service.SkuAssetService;
+import com.ozonagent.product.service.SkuImageDownloader;
+import com.ozonagent.product.service.SkuMaterialBundleService;
+import com.ozonagent.storage.ImagePlanStore;
+import com.ozonagent.storage.ImageRenderStore;
+import com.ozonagent.storage.ImportStore;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.ObjectMapper;
+
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class ProductGenerationTest {
+    private final ObjectMapper mapper = new ObjectMapper();
+    private final ProductImageRenderer renderer = new ProductImageRenderer();
+
+    /**
+     * 验证历史本地排版可恢复，新版收取模型成图，并在断线和重启后继续原操作。
+     *
+     * @param root 本次测试的隔离运行目录
+     * @throws IOException 测试素材或成图无法读写
+     */
+    @Test
+    void publishesTheModelImageAndResumesWithoutResubmitting(@TempDir Path root) throws IOException {
+        String sku = "selected";
+        ImportStore imports = new ImportStore(root.toString());
+        UUID importId = imports.save("""
+                {"offerId":"offer","productName":"坐垫","skuList":[{"_skuId":"selected","name":"方形坐垫"}]}
+                """.getBytes(StandardCharsets.UTF_8));
+        ProductImportService parser = new ProductImportService(mapper);
+        SkuImageDownloader downloader = new SkuImageDownloader();
+        SkuAssetService assets = new SkuAssetService(imports, parser, downloader, mapper);
+        SkuMaterialBundleService bundles = new SkuMaterialBundleService(imports, parser, assets, mapper);
+        ImagePlanStore plans = new ImagePlanStore(imports, assets, mapper);
+        ImageRenderStore renders = new ImageRenderStore(imports, assets, mapper);
+        byte[] fixture = renderer.png(new BufferedImage(24, 24, BufferedImage.TYPE_INT_RGB));
+        BufferedImage modelImage = new BufferedImage(48, 64, BufferedImage.TYPE_INT_RGB);
+        modelImage.setRGB(22, 33, 0x185ABC);
+        byte[] modelPng = renderer.png(modelImage);
+        ImagePlan main = new ImagePlan("image-1", "MAIN", "主图", "保留主体轮廓", PlanSourceMode.REFERENCE_GENERATION,
+                "sku", List.of(new PlanCopy("sku-name", "Подушка на стул")));
+        ImagePlan size = new ImagePlan("image-2", "DIMENSION", "尺寸", "展示本体尺寸", PlanSourceMode.ORIGINAL_LAYOUT,
+                "sku", List.of(new PlanCopy("product-dimensions", "30 × 30 см")));
+        ProductImagePlan plan = new ProductImagePlan("offer", sku, "方形坐垫", "text-model", List.of(main, size), List.of(), List.of());
+        plans.save(importId, plan);
+        String version = renders.version(plan);
+
+        Path assetDirectory = assets.assetDirectory(importId, sku);
+        Files.createDirectories(assetDirectory);
+        Files.write(assetDirectory.resolve("image"), fixture);
+        String skuKey = assetDirectory.getFileName().toString();
+        Path manifest = imports.directory(importId).resolve("material-bundles").resolve(skuKey).resolve("manifest.json");
+        Files.createDirectories(manifest.getParent());
+        SkuAsset asset = new SkuAsset("offer", sku, "skuList[0]._skuImage", null, null, 24, 24, "image/png", null);
+        SkuMaterial original = new SkuMaterial("sku", new ProductImageSource(asset.sourceField(), null, null), asset, null);
+        mapper.writeValue(manifest.toFile(), new SkuMaterialBundle("offer", sku, original, List.of()));
+
+        Path legacySizeDirectory = renders.directory(importId, sku, version, size.imageId());
+        renders.write(legacySizeDirectory.resolve("base-image"), fixture);
+        renders.save(legacySizeDirectory, new StoredImageRender(RenderStatus.BASE_READY, null, null, null, null, null, 0, null));
+        Path imageDirectory = renders.directory(importId, sku, version, main.imageId()).resolve("model-final");
+        FakeGateway gateway = new FakeGateway(imageDirectory, renders, modelPng);
+        ProductAnalysisService analysis = new ProductAnalysisService(imports, parser, assets, bundles, new SkuTextFacts(), null, mapper);
+        ImageGenerationPrompt prompts = new ImageGenerationPrompt();
+        ProductGenerationService service = new ProductGenerationService(plans, renders, assets, bundles, analysis, gateway, renderer, prompts);
+        assertEquals(RenderStatus.NOT_STARTED, service.query(importId, sku, version, main.imageId()).status());
+        assertEquals(0, gateway.submissions);
+        assertThrows(ResponseStatusException.class, () -> service.advance(importId, sku, version, size.imageId(), true));
+        assertEquals(RenderStatus.COMPLETE, service.advance(importId, sku, version, size.imageId(), false).status());
+        assertTrue(service.read(importId, sku).images().get(1).legacyLayout());
+        assertEquals(0, gateway.submissions);
+        assertNull(renders.read(renders.directory(importId, sku, version, size.imageId())).idempotencyKey());
+        Path initialSize = service.artifact(importId, sku, version, size.imageId(), false);
+        ImageCrop crop = new ImageCrop(new LayoutPoint(0.1, 0.1), new LayoutPoint(0.9, 0.9));
+        MeasurementLine firstAxis = new MeasurementLine(0, 0, new LayoutPoint(0.2, 0.65), new LayoutPoint(0.8, 0.65), 0.06);
+        ImageLayout newLayout = new ImageLayout(crop, List.of(firstAxis));
+        assertEquals(RenderStatus.COMPLETE, service.applyLayout(importId, sku, version, size.imageId(), newLayout).status());
+        Path adjustedSize = service.artifact(importId, sku, version, size.imageId(), false);
+        assertNotEquals(initialSize, adjustedSize);
+        assertTrue(Files.isRegularFile(initialSize));
+        assertEquals(0, gateway.submissions);
+
+        MeasurementLine unsupportedAxis = new MeasurementLine(0, 2, firstAxis.start(), firstAxis.end(), firstAxis.offset());
+        ImageLayout invalidLayout = new ImageLayout(crop, List.of(unsupportedAxis));
+        assertThrows(ResponseStatusException.class, () -> service.applyLayout(importId, sku, version, size.imageId(), invalidLayout));
+        assertEquals(adjustedSize, service.artifact(importId, sku, version, size.imageId(), false));
+        assertThrows(ResponseStatusException.class, () -> service.applyLayout(importId, sku, version, main.imageId(), newLayout));
+        ImageLayout redesign = new ImageLayout(null, null, null, true);
+        assertThrows(ResponseStatusException.class, () -> service.applyLayout(importId, sku, version, main.imageId(), redesign));
+
+        // 旧计划保存后新增的水印观察，必须挡住原图排版和首次付费提交。
+        ProductFact watermark = new ProductFact("watermark", "平台水印", "右下角店铺名", null, sku, "规格图", FactStatus.MISSING,
+                List.of(new FactEvidence("sku", "可见店铺水印", "右下角")), null);
+        ProductFact clean = new ProductFact("clean", "图片水印", "未见水印", null, sku, "商品图", FactStatus.MISSING,
+                List.of(new FactEvidence("images-0", "无水印", "整张图")), null);
+        ProductAnalysis reviewed = new ProductAnalysis("offer", sku, "方形坐垫", "vision", List.of("sku", "images-0"),
+                2, 0, 1, null, List.of(), List.of(watermark, clean));
+        assertEquals(Set.of("sku"), SourceImageReview.watermarkedMaterials(reviewed));
+        Path facts = imports.directory(importId).resolve("analysis").resolve(skuKey).resolve("facts.json");
+        Files.createDirectories(facts.getParent());
+        mapper.writeValue(facts.toFile(), reviewed);
+        assertThrows(ResponseStatusException.class, () -> service.advance(importId, sku, version, main.imageId(), false));
+        assertThrows(ResponseStatusException.class, () -> service.applyLayout(importId, sku, version, size.imageId(), redesign));
+        assertEquals(0, gateway.submissions);
+        mapper.writeValue(facts.toFile(), new ProductAnalysis("offer", sku, "方形坐垫", "vision", List.of("images-0"),
+                1, 0, 1, null, List.of(), List.of(clean)));
+
+        assertEquals(RenderStatus.WAITING, service.advance(importId, sku, version, main.imageId(), false).status());
+        assertNotNull(renders.read(imageDirectory).idempotencyKey());
+        assertEquals(RenderStatus.WAITING, service.query(importId, sku, version, main.imageId()).status());
+        assertEquals(1, gateway.submissions);
+        assertEquals(0, gateway.queries);
+
+        StoredImageRender waiting = renders.read(imageDirectory);
+        renders.save(imageDirectory, waiting.update(RenderStatus.WAITING, null, null, 0, waiting.message()));
+        ProductGenerationService restarted = new ProductGenerationService(plans, renders, assets, bundles, analysis, gateway, renderer, prompts);
+        assertEquals(RenderStatus.COMPLETE, restarted.query(importId, sku, version, main.imageId()).status());
+        assertEquals(RenderStatus.COMPLETE, restarted.advance(importId, sku, version, main.imageId(), false).status());
+        assertEquals(1, gateway.submissions);
+        assertEquals(1, gateway.queries);
+        Path output = restarted.artifact(importId, sku, version, main.imageId(), false);
+        BufferedImage rendered = renderer.decode(Files.readAllBytes(output));
+        assertEquals(48, rendered.getWidth());
+        assertEquals(64, rendered.getHeight());
+        assertArrayEquals(modelPng, Files.readAllBytes(output));
+        assertEquals(modelImage.getRGB(22, 33), rendered.getRGB(22, 33));
+        assertFalse(restarted.read(importId, sku).images().getFirst().legacyLayout());
+        assertThrows(ResponseStatusException.class, () -> restarted.applyLayout(importId, sku, version, main.imageId(), redesign));
+
+        Path sizeModelDirectory = legacySizeDirectory.resolve("model-final");
+        FakeGateway invalidRatio = new FakeGateway(sizeModelDirectory, renders, fixture);
+        ProductGenerationService upgrade = new ProductGenerationService(plans, renders, assets, bundles, analysis,
+                invalidRatio, renderer, prompts);
+        assertEquals(RenderStatus.WAITING, upgrade.advance(importId, sku, version, size.imageId(), true).status());
+        assertTrue(renders.read(sizeModelDirectory).prompt().contains("30 × 30 см"));
+        assertEquals(RenderStatus.WAITING, upgrade.advance(importId, sku, version, size.imageId(), true).status());
+        assertEquals(1, invalidRatio.submissions);
+        StoredImageRender sizeWaiting = renders.read(sizeModelDirectory);
+        renders.save(sizeModelDirectory, sizeWaiting.update(RenderStatus.WAITING, null, null, 0, sizeWaiting.message()));
+        assertEquals(RenderStatus.NEEDS_REVIEW, upgrade.advance(importId, sku, version, size.imageId(), false).status());
+        assertTrue(Files.isRegularFile(adjustedSize));
+        assertArrayEquals(fixture, Files.readAllBytes(sizeModelDirectory.resolve("model-image")));
+        assertFalse(Files.exists(sizeModelDirectory.resolve("output.png")));
+
+        // 只为尺寸图创建独立操作，并保留主图和之前完成的尺寸图。
+        UUID revisionId = UUID.randomUUID();
+        Path revisionDirectory = renders.revisionDirectory(legacySizeDirectory, revisionId);
+        FakeGateway revisedGateway = new FakeGateway(revisionDirectory, renders, modelPng);
+        ProductGenerationService revised = new ProductGenerationService(plans, renders, assets, bundles, analysis,
+                revisedGateway, renderer, prompts);
+        String originalAttempt = revised.read(importId, sku).images().get(1).attemptId();
+        ImageRenderView running = revised.regenerate(importId, sku, version, size.imageId(), originalAttempt, revisionId);
+        assertEquals(RenderStatus.WAITING, running.status());
+        assertEquals(revisionId.toString(), running.attemptId());
+        assertNotEquals(renders.read(sizeModelDirectory).idempotencyKey(), renders.read(revisionDirectory).idempotencyKey());
+        assertEquals(adjustedSize, revised.artifact(importId, sku, version, size.imageId(), false));
+        assertEquals(running, revised.regenerate(importId, sku, version, size.imageId(), originalAttempt, revisionId));
+        assertThrows(ResponseStatusException.class,
+                () -> revised.regenerate(importId, sku, version, size.imageId(), running.attemptId(), UUID.randomUUID()));
+        assertEquals(1, revisedGateway.submissions);
+
+        StoredImageRender revisionWaiting = renders.read(revisionDirectory);
+        renders.save(revisionDirectory, revisionWaiting.update(RenderStatus.WAITING, null, null, 0, revisionWaiting.message()));
+        ProductGenerationService reloaded = new ProductGenerationService(plans, renders, assets, bundles, analysis,
+                revisedGateway, renderer, prompts);
+        ImageRenderView done = reloaded.query(importId, sku, version, size.imageId());
+        assertEquals(RenderStatus.COMPLETE, done.status());
+        assertEquals(revisionId.toString(), done.artifactRevision());
+        assertEquals(adjustedSize, reloaded.artifact(importId, sku, version, size.imageId(), false, done.previousArtifactRevision()));
+        assertEquals(revisionDirectory.resolve("output.png"), reloaded.artifact(importId, sku, version, size.imageId(), false));
+        assertEquals(output, reloaded.artifact(importId, sku, version, main.imageId(), false));
+        assertEquals(done, reloaded.regenerate(importId, sku, version, size.imageId(), originalAttempt, revisionId));
+        assertThrows(ResponseStatusException.class,
+                () -> reloaded.regenerate(importId, sku, version, size.imageId(), originalAttempt, UUID.randomUUID()));
+        assertEquals(1, revisedGateway.submissions);
+
+        plans.save(importId, new ProductImagePlan("offer", sku, "新计划", "text-model", List.of(main), List.of(), List.of()));
+        assertEquals(RenderStatus.NOT_STARTED, restarted.read(importId, sku).images().getFirst().status());
+        assertThrows(ResponseStatusException.class, () -> restarted.advance(importId, sku, version, main.imageId(), false));
+        assertTrue(Files.isRegularFile(output));
+    }
+
+    /**
+     * 连续查不到原操作时停止自动查询，仍可用原幂等键取回迟到的成图。
+     *
+     * @param root 隔离的运行目录
+     * @throws IOException 测试状态或图片读写失败
+     */
+    @Test
+    void pausesMissingOriginalLookupAndRecoversWithoutResubmitting(@TempDir Path root) throws IOException {
+        String sku = "selected";
+        ImportStore imports = new ImportStore(root.toString());
+        UUID importId = imports.save("{}".getBytes(StandardCharsets.UTF_8));
+        SkuAssetService assets = new SkuAssetService(imports, new ProductImportService(mapper), new SkuImageDownloader(), mapper);
+        ImagePlanStore plans = new ImagePlanStore(imports, assets, mapper);
+        ImageRenderStore renders = new ImageRenderStore(imports, assets, mapper);
+        ImagePlan detail = new ImagePlan("image-1", "DETAIL", "展示细节", "局部特写",
+                PlanSourceMode.REFERENCE_GENERATION, "sku", List.of());
+        ProductImagePlan plan = new ProductImagePlan("offer", sku, "坐垫", "text-model", List.of(detail), List.of(), List.of());
+        plans.save(importId, plan);
+        String version = renders.version(plan);
+        Path directory = renders.directory(importId, sku, version, detail.imageId()).resolve("model-final");
+        byte[] picture = renderer.png(new BufferedImage(48, 64, BufferedImage.TYPE_INT_RGB));
+        FakeGateway gateway = new FakeGateway(directory, renders, picture);
+        gateway.firstKey = "original-key";
+        gateway.lookupReply = new ImageProviderReply(RenderStatus.WAITING, null, null, "query-request", 10,
+                "找不到原操作", LookupOutcome.NOT_FOUND);
+        ProductGenerationService generation = new ProductGenerationService(plans, renders, assets, null, null,
+                gateway, renderer, new ImageGenerationPrompt());
+        renders.save(directory, new StoredImageRender(RenderStatus.WAITING, gateway.firstKey, "test-image-model", "提示词",
+                null, "submit-request", 0, null));
+
+        assertEquals(RenderStatus.WAITING, generation.query(importId, sku, version, detail.imageId()).status());
+        StoredImageRender waiting = renders.read(directory);
+        assertNotNull(waiting.missingSince());
+        assertTrue(waiting.nextCheckAt() > waiting.missingSince());
+        assertEquals("submit-request", waiting.supportId());
+        long earlier = waiting.missingSince() - Duration.ofMinutes(6).toMillis();
+        renders.save(directory, waiting.update(RenderStatus.WAITING, null, null, 0, waiting.message(), earlier));
+        assertEquals(RenderStatus.UNCONFIRMED, generation.query(importId, sku, version, detail.imageId()).status());
+        assertEquals(0, renders.read(directory).nextCheckAt());
+        assertEquals(RenderStatus.UNCONFIRMED, generation.read(importId, sku).images().getFirst().status());
+        assertEquals(RenderStatus.UNCONFIRMED, generation.advance(importId, sku, version, detail.imageId(), false).status());
+        assertThrows(ResponseStatusException.class, () -> generation.regenerate(importId, sku, version, detail.imageId(),
+                generation.read(importId, sku).images().getFirst().attemptId(), UUID.randomUUID()));
+        assertEquals(2, gateway.queries);
+
+        gateway.lookupReply = new ImageProviderReply(RenderStatus.WAITING, null, null, null, 10,
+                "连接重置", LookupOutcome.UNAVAILABLE);
+        assertEquals(RenderStatus.UNCONFIRMED, generation.query(importId, sku, version, detail.imageId()).status());
+        gateway.lookupReply = null;
+        assertEquals(RenderStatus.COMPLETE, generation.query(importId, sku, version, detail.imageId()).status());
+        assertEquals(4, gateway.queries);
+        assertEquals(0, gateway.submissions);
+        assertArrayEquals(picture, Files.readAllBytes(generation.artifact(importId, sku, version, detail.imageId(), false)));
+    }
+
+    /** 验证自由构图、自定义图型和兼顾目标传入生图模板，并沿用有来源的标称规格。 */
+    @Test
+    void rendersFreeCompositionAndGroundedFacts() {
+        ImageGenerationPrompt prompts = new ImageGenerationPrompt();
+        ImagePlan photo = new ImagePlan("image-1", "无字摄影特写", "表达信息", "主体斜向跨过两张分区照片", PlanSourceMode.REFERENCE_GENERATION,
+                "sku", List.of());
+        String photoPrompt = prompts.render("红民方形坐垫", photo, List.of());
+        assertTrue(photoPrompt.contains("无字摄影特写"));
+        assertTrue(photoPrompt.contains(photo.composition()));
+        assertTrue(photoPrompt.contains("省略附加文案"));
+        assertTrue(photoPrompt.contains("水印"));
+        assertFalse(photoPrompt.contains("{if("));
+
+        ProductFact nominal = new ProductFact("product-dimensions", "本体规格长度", "21", "cm", "selected", "商品本体",
+                FactStatus.CONFIRMED, List.of(new FactEvidence("skuList[0].name", "鹰嘴21cm彩钛蓝路亚钳", null)), null);
+        ImagePlan size = new ImagePlan("image-4", "规格与款式", "显示规格", "展示完整轮廓", PlanSourceMode.REFERENCE_GENERATION,
+                "sku", List.of(new PlanCopy(nominal.id(), "21 см")), null, List.of("DIMENSION"));
+        String sizePrompt = prompts.render("鹰嘴21cm彩钛蓝路亚钳", size, List.of(nominal));
+        assertTrue(sizePrompt.contains("兼顾这些表达目标：DIMENSION"));
+        assertTrue(sizePrompt.contains("21 см"));
+        assertTrue(sizePrompt.contains("来源未指明量取端点"));
+
+        ProductFact cutting = new ProductFact("cut", "功能", "剪鱼线", null, "selected", "钳口", FactStatus.OBSERVED,
+                List.of(new FactEvidence("sku", "剪鱼线", "右侧剪线示意图")), null);
+        ImagePlan function = new ImagePlan("image-3", "操作步骤图", "展示操作方式", "局部对准剪线刃口",
+                PlanSourceMode.REFERENCE_GENERATION, "sku", List.of(new PlanCopy(cutting.id(), "Резка лески")));
+        String functionPrompt = prompts.render("鹰嘴21cm彩钛蓝路亚钳", function, List.of(cutting));
+        assertTrue(functionPrompt.contains("功能：剪鱼线"));
+        assertTrue(functionPrompt.contains("Резка лески"));
+        assertTrue(functionPrompt.contains("局部对准剪线刃口"));
+    }
+
+    /** 先模拟连接丢失，收到恢复查询后只发回此前的模型成图。 */
+    private static final class FakeGateway implements ImageGenerationGateway {
+        private final Path directory;
+        private final ImageRenderStore store;
+        private final byte[] picture;
+        private ImageProviderReply lookupReply;
+        private String firstKey;
+        private int submissions;
+        private int queries;
+
+        /**
+         * 创建不发送网络请求的测试供应商。
+         *
+         * @param directory 真实服务写入状态的目录
+         * @param store 状态持久化入口
+         * @param picture 查询时返回的图像字节
+         */
+        private FakeGateway(Path directory, ImageRenderStore store, byte[] picture) {
+            this.directory = directory;
+            this.store = store;
+            this.picture = picture;
+        }
+
+        /**
+         * 返回稳定的测试模型名。
+         *
+         * @return 测试模型 ID
+         */
+        @Override
+        public String configuredModel() {
+            return "image-fixture";
+        }
+
+        /**
+         * 检查进入供应商调用时幂等键已经保存，模拟连接没有完整结果。
+         *
+         * @param key 原操作幂等键
+         * @param model 生图模型
+         * @param prompt 构图、俄语和标注要求
+         * @param reference 原图字节
+         * @param mime 原图媒体类型
+         * @return 等待恢复查询的状态
+         */
+        @Override
+        public ImageProviderReply submit(String key, String model, String prompt, byte[] reference, String mime) {
+            submissions++;
+            firstKey = key;
+            try {
+                StoredImageRender saved = store.read(directory);
+                assertEquals(key, saved.idempotencyKey());
+                assertEquals(prompt, saved.prompt());
+                assertTrue(prompt.contains("俄语排版"));
+            } catch (IOException error) {
+                throw new IllegalStateException(error);
+            }
+            return new ImageProviderReply(RenderStatus.WAITING, null, null, "support-id", 10, "等待原操作");
+        }
+
+        /**
+         * 核对恢复仍使用同一操作，并返回供应商成图。
+         *
+         * @param key 要查询的幂等键
+         * @param receipt 此次没有可用的领取号
+         * @return 模拟的完整成图
+         */
+        @Override
+        public ImageProviderReply lookup(String key, String receipt) {
+            queries++;
+            assertEquals(firstKey, key);
+            if (lookupReply != null) {
+                return lookupReply;
+            }
+            return new ImageProviderReply(RenderStatus.BASE_READY, picture, "receipt", null, 0, null);
+        }
+    }
+}

@@ -20,6 +20,7 @@ public class SkuTextFacts {
     private static final Pattern MATERIAL = Pattern.compile("(?m)^\\h*材质\\h*[:：]\\h*(\\S[^\\r\\n]*)");
     private static final Pattern CATEGORY = fieldPattern("产品类别|产品类型|商品类型");
     private static final Pattern USE = fieldPattern("用途|主要用途|使用方式|适用类型|适用对象");
+    private static final Pattern FUNCTION = fieldPattern("功能|主要功能|商品功能|产品功能");
     private static final Pattern SCENE = fieldPattern("适用场景|使用场景|空间");
     private static final Pattern SKU_USE = Pattern.compile("[(（]([^()（）\\r\\n]+?用)[)）]");
 
@@ -80,6 +81,7 @@ public class SkuTextFacts {
                              FactEvidence skuEvidence, List<ProductFact> facts) {
         addPageField(CATEGORY, description, "product-category", "产品类别", facts);
         addPageField(USE, description, "product-use", "适用用途", facts);
+        addPageField(FUNCTION, description, "product-function", "功能", facts);
         addPageField(SCENE, description, "product-scene", "适用场景", facts);
 
         Matcher useInSku = SKU_USE.matcher(skuName);

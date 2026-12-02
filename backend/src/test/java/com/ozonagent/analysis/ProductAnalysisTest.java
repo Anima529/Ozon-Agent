@@ -83,8 +83,11 @@ class ProductAnalysisTest {
         ProductFact size = single.facts().stream()
                 .filter(fact -> "product-dimensions".equals(fact.id()))
                 .findFirst().orElseThrow();
-        assertEquals(FactStatus.MISSING, size.status());
-        assertNull(size.value());
+        assertEquals(FactStatus.CONFIRMED, size.status());
+        assertEquals("本体规格长度", size.attribute());
+        assertEquals("21", size.value());
+        assertEquals("cm", size.unit());
+        assertEquals("skuList[0].name", size.evidence().getFirst().reference());
 
         mvc.perform(post(setPath)).andExpect(status().isOk());
         MockHttpServletResponse setResponse = mvc.perform(get(setPath))
@@ -98,6 +101,11 @@ class ProductAnalysisTest {
         assertEquals("黑色扣失手绳", accessory.value());
         assertEquals(FactStatus.CONFIRMED, accessory.status());
         assertEquals("skuList[1].specDesc", accessory.evidence().getFirst().reference());
+        ProductFact kitSize = kit.facts().stream()
+                .filter(fact -> "product-dimensions".equals(fact.id()))
+                .findFirst().orElseThrow();
+        assertEquals(size.value(), kitSize.value());
+        assertEquals("skuList[1].specDesc", kitSize.evidence().getFirst().reference());
     }
 
     /** 页面材质字段存在不同值时保留两个原文证据，尺寸字段缺少时留下待核实项。 */

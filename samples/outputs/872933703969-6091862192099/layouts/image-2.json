@@ -1,0 +1,7 @@
+{
+  "redesign": true,
+  "crop": {
+    "topLeft": { "x": 0.215, "y": 0.235 },
+    "bottomRight": { "x": 0.720, "y": 0.745 }
+  }
+}
