@@ -8,7 +8,7 @@ import com.ozonagent.storage.ImportStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.JsonNode;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -18,7 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class ProductImportTest {
@@ -36,8 +36,9 @@ class ProductImportTest {
         byte[] source = Files.readAllBytes(Path.of("../samples/input/1071583053634.json"));
         ProductImportController controller = new ProductImportController(service, new ImportStore(runs.toString()));
         MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).build();
-        MockMultipartFile file = new MockMultipartFile("file", "商品.txt", "text/plain", source);
-        MockHttpServletResponse response = mvc.perform(multipart("/api/imports").file(file))
+        MockHttpServletResponse response = mvc.perform(post("/api/imports")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(source))
                 .andExpect(status().isCreated())
                 .andReturn()
                 .getResponse();
@@ -53,6 +54,27 @@ class ProductImportTest {
                 .resolve(result.get("importId").asString())
                 .resolve("source.json");
         assertArrayEquals(source, Files.readAllBytes(snapshot));
+    }
+
+    /**
+     * 验证导入入口只接收有界的商品 JSON，已移除的上传格式和无效数据均不会落盘。
+     *
+     * @param runs 临时快照根目录
+     * @throws Exception 模拟请求无法执行
+     */
+    @Test
+    void rejectsFileUploadsAndInvalidSnapshots(@TempDir Path runs) throws Exception {
+        ProductImportController controller = new ProductImportController(service, new ImportStore(runs.toString()));
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).build();
+        mvc.perform(post("/api/imports").contentType(MediaType.MULTIPART_FORM_DATA))
+                .andExpect(status().isUnsupportedMediaType());
+        mvc.perform(post("/api/imports").contentType(MediaType.TEXT_PLAIN).content("{}"))
+                .andExpect(status().isUnsupportedMediaType());
+        mvc.perform(post("/api/imports").contentType(MediaType.APPLICATION_JSON).content("{"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/imports").contentType(MediaType.APPLICATION_JSON).content(new byte[1024 * 1024 + 1]))
+                .andExpect(status().is(413));
+        assertFalse(Files.exists(runs.resolve("imports")));
     }
 
     /** 验证缺少图片及平台 SKU ID 时仍可选款。 */

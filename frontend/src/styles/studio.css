@@ -195,12 +195,9 @@ img {
   background: #af6b28;
 }
 
-.eyebrow, .cover-kicker {
+.eyebrow {
   font: 650 11px/1.5 var(--mono);
   letter-spacing: .14em;
-}
-
-.eyebrow {
   margin-bottom: 7px;
   color: #5c6757;
 }

@@ -1,7 +1,7 @@
 <script setup>
 import { ref } from 'vue'
 import { importProduct } from '../api/imports.js'
-import { collectOfferFile } from '../api/offerLink.js'
+import { collectOffer } from '../api/offerLink.js'
 import OfferLinkForm from './OfferLinkForm.vue'
 import ProductIntake from './ProductIntake.vue'
 import SkuPicker from './SkuPicker.vue'
@@ -14,8 +14,7 @@ import SkuPlan from './SkuPlan.vue'
 const product = ref(null)
 const importId = ref(null)
 const selected = ref(null)
-const fileInput = ref(null)
-const loading = ref('')
+const collecting = ref(false)
 const switchingProduct = ref(false)
 const error = ref('')
 const stage = ref('material')
@@ -25,36 +24,20 @@ const stages = [
   { id: 'plan', name: '套图规划', note: '安排构图与俄语文案' },
   { id: 'output', name: '成图与质检', note: '生成、返工与导出' },
 ]
-/** 从首页或工作区唤起同一个原生文件选择器。 */
-function chooseFile() {
-  if (!loading.value) {
-    fileInput.value.click()
-  }
-}
 
 /**
- * 读取文件选择器中的采集文件，清空输入以支持重试。
- * @param {Event} event 文件选择事件
+ * 从详情链接采集并保存商品快照，成功后才切换当前商品。
+ * @param {string} link 工作台输入的 1688 详情链接
  */
-function handleSelection(event) {
-  const file = event.target.files[0]
-  event.target.value = ''
-  upload(file)
-}
-
-/**
- * 将文件或链接采集的 JSON 送入同一个导入接口，成功后才切换当前商品。
- * @param {File|string} source 本地采集文件或 1688 详情链接
- */
-async function upload(source) {
-  if (!source || loading.value) {
+async function importOffer(link) {
+  if (!link || collecting.value) {
     return
   }
-  loading.value = typeof source === 'string' ? 'link' : 'file'
+  collecting.value = true
   error.value = ''
   try {
-    const file = loading.value === 'link' ? await collectOfferFile(source) : source
-    const imported = await importProduct(file)
+    const snapshot = await collectOffer(link)
+    const imported = await importProduct(snapshot)
     importId.value = imported.importId
     product.value = imported.product
     selected.value = null
@@ -63,16 +46,13 @@ async function upload(source) {
   } catch (failure) {
     error.value = failure.message
   } finally {
-    loading.value = ''
+    collecting.value = false
   }
 }
 </script>
 
 <template>
-  <input ref="fileInput" type="file" hidden accept=".json,.txt,application/json"
-    aria-label="导入 1688 采集文件" :disabled="!!loading" @change="handleSelection">
-  <ProductIntake v-if="!product" :loading="!!loading" :collecting="loading === 'link'" :stages="stages" :error="error"
-    @choose="chooseFile" @file="upload" @collect="upload" />
+  <ProductIntake v-if="!product" :collecting="collecting" :stages="stages" :error="error" @collect="importOffer" />
   <section v-if="product" class="project">
     <div class="project-heading">
       <div>
@@ -80,14 +60,11 @@ async function upload(source) {
         <h1>{{ product.productName }}</h1>
         <a v-if="product.sourceUrl" :href="product.sourceUrl" target="_blank" rel="noreferrer">查看 1688 商品页 ↗</a>
       </div>
-      <button type="button" :disabled="!!loading" :aria-expanded="switchingProduct"
+      <button type="button" :disabled="collecting" :aria-expanded="switchingProduct"
         @click="switchingProduct = !switchingProduct">导入其他商品</button>
     </div>
     <div v-if="switchingProduct" class="other-product">
-      <OfferLinkForm :disabled="!!loading" :collecting="loading === 'link'" @collect="upload" />
-      <button type="button" :disabled="!!loading" @click="chooseFile">
-        {{ loading === 'file' ? '正在读取文件…' : '选择采集文件' }}
-      </button>
+      <OfferLinkForm :collecting="collecting" @collect="importOffer" />
     </div>
     <p v-if="error" role="alert">{{ error }}</p>
     <nav class="stage-nav" aria-label="商品制作阶段">

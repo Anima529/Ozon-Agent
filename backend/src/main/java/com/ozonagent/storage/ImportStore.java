@@ -8,7 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
 
-/** 按独立导入 ID 保存原文件，供后续任务复用。 */
+/** 按独立导入 ID 保存采集快照，供后续任务复用。 */
 @Component
 public class ImportStore {
     private final Path imports;
@@ -25,7 +25,7 @@ public class ImportStore {
     /**
      * 按新导入标识保存原始字节并返回该标识。
      *
-     * @param source 上传文件的原始字节
+     * @param source 链接采集器提交的原始 JSON 字节
      * @return 可用于定位已保存快照的导入 ID
      * @throws IOException 创建目录或写入文件失败时抛出
      */

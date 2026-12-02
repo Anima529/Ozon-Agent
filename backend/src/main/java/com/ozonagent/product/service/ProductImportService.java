@@ -24,7 +24,7 @@ public class ProductImportService {
     private final ObjectMapper mapper;
 
     /**
-     * 使用应用配置的 JSON 映射器解析采集文件。
+     * 使用应用配置的 JSON 映射器解析采集快照。
      *
      * @param mapper 应用提供的 Jackson 映射器
      */
@@ -33,7 +33,7 @@ public class ProductImportService {
     }
 
     /**
-     * 插件导出文件的商品级字段。
+     * 采集快照的商品级字段。
      *
      * @param offerId 原始商品 ID
      * @param productName 页面商品名称
@@ -75,7 +75,7 @@ public class ProductImportService {
     /**
      * 校验快照后构造工作台摘要；原始文件由存储组件完整保留。
      *
-     * @param source 插件导出文件的原始 JSON 字节
+     * @param source 采集快照的原始 JSON 字节
      * @return 包含商品信息和按采集顺序排列的 SKU 列表的摘要
      * @throws IllegalArgumentException JSON 无法解析、必填信息缺失或 SKU 标识重复时抛出
      */
@@ -84,9 +84,9 @@ public class ProductImportService {
     }
 
     /**
-     * 从已有采集文件读取规格和候选图片，候选保留原始列表下标。
+     * 从已有采集快照读取规格和候选图片，候选保留原始列表下标。
      *
-     * @param source 原始采集文件的 JSON 字节
+     * @param source 原始采集快照的 JSON 字节
      * @return 可供素材筛选的采集快照
      */
     public ProductSnapshot parseSnapshot(byte[] source) {
@@ -109,13 +109,13 @@ public class ProductImportService {
         try {
             product = mapper.readValue(source, Export.class);
         } catch (JacksonException e) {
-            throw new IllegalArgumentException("请上传采集插件导出的有效商品 JSON。");
+            throw new IllegalArgumentException("商品采集结果不是有效的 JSON。");
         }
         if (product == null || blank(product.offerId()) || blank(product.productName())) {
             throw new IllegalArgumentException("缺少商品 ID 或商品名称。");
         }
         if (product.skuList() == null || product.skuList().isEmpty()) {
-            throw new IllegalArgumentException("采集文件缺少 SKU 列表。");
+            throw new IllegalArgumentException("商品采集结果缺少 SKU 列表。");
         }
         return product;
     }

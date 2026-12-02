@@ -19,11 +19,11 @@ export function parseOfferLink(value) {
 }
 
 /**
- * 请求同一浏览器中的采集器读取当前商品，校对来源后交给既有文件导入接口。
+ * 请求同一浏览器中的采集器读取当前商品，并核对商品编号和来源。
  * @param {string} link 工作台输入的详情页链接
- * @returns {Promise<File>} 含真实采集数据的内存文件，用户无需另行下载
+ * @returns {Promise<object>} 采集器返回的完整商品快照
  */
-export async function collectOfferFile(link) {
+export async function collectOffer(link) {
   const offerId = parseOfferLink(link.trim())
   const runtime = globalThis.chrome?.runtime
   if (!runtime?.sendMessage) {
@@ -45,5 +45,5 @@ export async function collectOfferFile(link) {
   if (data?.offerId !== offerId || data.sourceUrl !== 'https://detail.1688.com/offer/' + offerId + '.html') {
     throw new Error('采集结果与输入的商品链接不一致，请重新导入。')
   }
-  return new File([JSON.stringify(data)], '1688-' + offerId + '.json', { type: 'application/json' })
+  return data
 }

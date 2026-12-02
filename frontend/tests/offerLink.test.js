@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import test from 'node:test'
-import { collectOfferFile, parseOfferLink } from '../src/api/offerLink.js'
+import { collectOffer, parseOfferLink } from '../src/api/offerLink.js'
 
 const offerId = '1071583053634'
 const canonical = 'https://detail.1688.com/offer/' + offerId + '.html'
@@ -30,7 +30,7 @@ test('拒绝与 1688 商品详情无关的链接', () => {
   }
 })
 
-/** 验证工作台调用仓库内的扩展，返回文件完整保留题目样本所有字段。 */
+/** 验证工作台调用仓库内的扩展，返回的 JSON 快照保留题目样本所有字段。 */
 test('链接导入保留完整 JSON 快照', async t => {
   const product = JSON.parse(readFileSync(new URL('../../samples/input/1071583053634.json', import.meta.url)))
   const runtime = {
@@ -43,15 +43,14 @@ test('链接导入保留完整 JSON 快照', async t => {
   }
   Object.defineProperty(globalThis, 'chrome', { value: { runtime }, configurable: true })
   t.after(() => Reflect.deleteProperty(globalThis, 'chrome'))
-  const file = await collectOfferFile(canonical)
-  assert.deepEqual(JSON.parse(await file.text()), product)
+  assert.deepEqual(await collectOffer(canonical), product)
   runtime.sendMessage = async () => ({ data: { ...product, offerId: '872933703969' } })
-  await assert.rejects(collectOfferFile(canonical), /不一致/)
+  await assert.rejects(collectOffer(canonical), /不一致/)
   runtime.sendMessage = async () => ({ error: '商品标签页已关闭' })
-  await assert.rejects(collectOfferFile(canonical), /商品标签页已关闭/)
+  await assert.rejects(collectOffer(canonical), /商品标签页已关闭/)
 })
 
 /** 未安装扩展时给出本地安装目录。 */
 test('缺少扩展时指出安装办法', async () => {
-  await assert.rejects(collectOfferFile(canonical), /extensions\/1688-collector/)
+  await assert.rejects(collectOffer(canonical), /extensions\/1688-collector/)
 })

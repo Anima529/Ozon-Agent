@@ -1,11 +1,13 @@
-/** 以 multipart 上传插件导出文件，并返回商品摘要或后端校验错误。 */
-export async function importProduct(file) {
-  const form = new FormData()
-  form.append('file', file)
-  
+/**
+ * 提交链接采集器返回的完整快照，让后端保存原文并解析可选规格。
+ * @param {object} snapshot 本次链接对应的商品 JSON
+ * @returns {Promise<object>} 导入编号、商品摘要和规格列表
+ */
+export async function importProduct(snapshot) {
   const response = await fetch('/api/imports', {
     method: 'POST',
-    body: form,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(snapshot),
   })
   if (!response.ok) {
     let message = `导入失败（HTTP ${response.status}）`

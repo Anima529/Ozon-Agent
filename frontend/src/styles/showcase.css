@@ -3,43 +3,39 @@
   isolation: isolate;
   overflow: hidden;
   display: grid;
-  grid-template-columns: .94fr 1.06fr;
+  justify-items: center;
+  gap: clamp(22px, 2.3vw, 32px);
+  padding: clamp(32px, 3.5vw, 50px) clamp(20px, 5vw, 64px);
   color: #f5f7eb;
-  background: radial-gradient(ellipse at 91% 100%, #334835, transparent 64%), #17271f;
+  background: radial-gradient(ellipse at 50% 120%, #354e39, transparent 74%), #17271f;
   border-radius: 18px;
   margin-block: 28px 22px;
 }
+.studio-cover::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: radial-gradient(circle, #bdd8b72f 1px, transparent 1px);
+  background-size: 18px 18px;
+  mask-image: linear-gradient(90deg, black, transparent 25%, transparent 75%, black);
+}
+
 .cover-copy {
-  position: relative;
-  z-index: 2;
-  align-self: center;
-  padding: clamp(32px, 4.4vw, 67px);
-}
-
-.cover-kicker {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: #cbe6a2;
-  margin-bottom: 25px;
-}
-
-.cover-kicker i {
-  display: block;
-  width: 21px;
-  height: 2px;
-  background: var(--accent);
+  min-width: 0;
+  text-align: center;
 }
 
 .cover-copy h1 {
-  font-size: clamp(47px, 5.05vw, 77px);
-  line-height: 1.13;
+  font-size: clamp(32px, 4.2vw, 60px);
+  line-height: 1.2;
   font-weight: 720;
-  letter-spacing: -.07em;
+  letter-spacing: -.045em;
 }
 
 .cover-copy h1 > span {
-  display: block;
+  display: inline-block;
 }
 
 .title-period {
@@ -47,10 +43,11 @@
 }
 
 .cover-description {
-  margin-top: 22px;
+  margin-top: 12px;
   color: #c7d3c8;
   line-height: 1.7;
-  font-size: clamp(13px, 1.15vw, 17px);
+  font-size: clamp(14px, 1.15vw, 16px);
+  text-wrap: balance;
 }
 
 .accent-button {
@@ -80,165 +77,9 @@
   outline-color: var(--accent);
 }
 
-.intake-tray {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  min-height: 312px;
-  margin: 32px 32px 32px 0;
-  padding: 26px 14px;
-  border: 1px dashed #8a9f79;
-  border-radius: 12px;
-  overflow: hidden;
-  color: #f6f7ec;
-  background-color: #314636;
-  background-image: radial-gradient(#aec49542 .9px, transparent 1px), radial-gradient(ellipse at 52% 47%, #57744d, #2b4233 78%);
-  background-size: 15px 15px, cover;
-}
-.intake-tray > * {
-  pointer-events: none;
-}
-
-.intake-tray:hover, .intake-tray.dragging {
-  border-color: var(--accent);
-  background-color: #465d41;
-}
-
-.tray-rim {
-  position: absolute;
-  width: 73%;
-  aspect-ratio: 1;
-  z-index: -1;
-  top: 49%;
-  left: 50%;
-  border: 1px solid #c4d3a51d;
-  border-radius: 50%;
-  transform: translate(-50%, -50%) rotate(-16deg) scaleY(.63);
-}
-
-.tray-rim::after {
-  content: "";
-  position: absolute;
-  inset: -6%;
-  border: 1px solid #c4d3a516;
-  border-radius: 50%;
-}
-
-.folder {
-  position: relative;
-  width: clamp(162px, 15vw, 220px);
-  aspect-ratio: 1.5;
-  margin-block: 31px 19px;
-  transform: rotate(-9deg) skewY(-1deg);
-  transition: transform .3s ease;
-}
-
-.intake-tray:hover .folder, .intake-tray.dragging .folder {
-  transform: translateY(-4px) rotate(-6deg);
-}
-
-.folder-tab {
-  position: absolute;
-  inset: 7% 0 0;
-  border: 1px solid #c2e58f;
-  border-radius: 6px;
-  background: linear-gradient(140deg,#bad88e,#6f975e);
-  box-shadow: 0 12px 15px #12251650;
-}
-
-.folder-tab::before {
-  content: "";
-  position: absolute;
-  left: -1px;
-  top: -12px;
-  width: 38%;
-  height: 15px;
-  border-radius: 7px 12px 0 0;
-  background: #bcd98e;
-}
-
-.file-sheet {
-  position: absolute;
-  top: -8%;
-  left: 18%;
-  width: 70%;
-  height: 92%;
-  padding: 10px 16px;
-  border-radius: 4px;
-  background: repeating-linear-gradient(0deg,transparent 0 9px,#5d725015 9px 10px),#edf2d8;
-  box-shadow: 1px -3px 0 #cddabc;
-  transform: rotate(9deg);
-  transition: transform .3s ease;
-}
-
-.file-sheet i {
-  display: block;
-  text-align: left;
-  color: #46583a;
-  font: 700 22px var(--mono);
-}
-
-.intake-tray:hover .file-sheet {
-  transform: translateY(-8px) rotate(11deg);
-}
-
-.folder-face {
-  position: absolute;
-  inset: 23% -3% 0 -4%;
-  display: grid;
-  align-items: end;
-  padding: 12px 17px;
-  border: 1px solid #d5f2ac;
-  border-radius: 4px 7px 8px 8px;
-  background: linear-gradient(155deg,#d9f9ac 0%,#bbdf85 40%,#9cc16e 100%);
-  transform: skewX(-9deg);
-  box-shadow: 0 14px 18px #14251648;
-}
-
-.folder-face::after {
-  content: "";
-  position: absolute;
-  bottom: 17%;
-  right: 9%;
-  width: 19%;
-  height: 6%;
-  background: repeating-linear-gradient(90deg,#39522e 0 2px,transparent 2px 4px);
-  opacity: .55;
-}
-
-.folder-face i {
-  justify-self: start;
-  color: #486334;
-  font: 27px/1 var(--mono);
-  border: 1px solid #63884580;
-  padding: 2px 5px;
-  border-radius: 4px;
-}
-
-.tray-label {
-  display: grid;
-  text-align: center;
-  gap: 3px;
-  margin-top: 2px;
-}
-
-.tray-label strong {
-  font-size: clamp(17px,1.45vw,21px);
-  font-weight: 600;
-}
-
-.tray-label small {
-  font: 12px/1.6 var(--mono);
-  color: #d7e7c5;
-  letter-spacing: .08em;
-}
-
-.tray-label small i {
-  font-style: normal;
-  opacity: .6;
-  padding-inline: 4px;
+.cover-import {
+  min-width: 0;
+  width: min(100%, 42rem);
 }
 
 .workflow {
@@ -299,85 +140,10 @@
   margin-top: 3px;
 }
 
-@media (max-width: 800px) {
-  .cover-copy {
-    padding: 30px;
-  }
-
-  .intake-tray {
-    margin: 22px 22px 22px 0;
-    min-height: 294px;
-  }
-
-}
 @media (max-width: 650px) {
   .studio-cover {
-    grid-template-columns: 1fr;
     margin-block: 16px;
     border-radius: 13px;
-  }
-
-  .cover-copy {
-    padding: 26px 24px 17px;
-  }
-
-  .cover-kicker {
-    margin-bottom: 12px;
-    font-size: 10px;
-  }
-
-  .cover-copy h1 {
-    font-size: clamp(43px, 10.6vw, 61px);
-  }
-
-  .cover-description {
-    margin-top: 12px;
-  }
-
-  .cover-description br {
-    display: none;
-  }
-
-  .intake-tray {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 14px;
-    min-height: 116px;
-    padding: 12px;
-    margin: 0 15px 15px;
-  }
-
-  .folder {
-    flex: none;
-    width: 88px;
-    margin: 12px 0;
-  }
-
-  .folder-tab::before {
-    top: -6px;
-    height: 8px;
-  }
-
-  .folder-face {
-    padding: 5px;
-  }
-
-  .folder-face i {
-    font-size: 15px;
-    padding: 1px 3px;
-  }
-
-  .file-sheet {
-    padding: 3px 6px;
-  }
-
-  .file-sheet i {
-    font-size: 12px;
-  }
-
-  .tray-label strong {
-    font-size: 15px;
   }
 
   .workflow {

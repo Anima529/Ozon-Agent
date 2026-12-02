@@ -2,7 +2,6 @@
 import { ref } from 'vue'
 
 defineProps({
-  disabled: Boolean,
   collecting: Boolean,
 })
 const emit = defineEmits(['collect'])
@@ -18,10 +17,10 @@ function submitLink() {
   <form class="offer-link-form" @submit.prevent="submitLink">
     <label>
       <span>1688 商品链接</span>
-      <input v-model="link" type="url" required :disabled="disabled"
+      <input v-model="link" type="url" required :disabled="collecting"
         placeholder="https://detail.1688.com/offer/…" autocomplete="off" spellcheck="false">
     </label>
-    <button type="submit" class="accent-button" :disabled="disabled">
+    <button type="submit" class="accent-button" :disabled="collecting">
       {{ collecting ? '采集中…' : '导入链接' }}
     </button>
     <small v-if="collecting" role="status">正在后台采集，完成后会在这里显示规格。如需登录或验证，可手动切到新开的 1688 标签页。</small>
@@ -60,5 +59,28 @@ button {
 }
 small {
   flex-basis: 100%;
+}
+
+.cover-link-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 10px;
+  max-width: none;
+  margin: 0;
+}
+.cover-link-form input,
+.cover-link-form button {
+  min-height: 48px;
+}
+.cover-link-form small {
+  grid-column: 1 / -1;
+}
+@media (max-width: 520px) {
+  .cover-link-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cover-link-form button {
+    justify-content: center;
+  }
 }
 </style>
