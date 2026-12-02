@@ -24,6 +24,13 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.concurrent.CompletionService;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorCompletionService;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 
@@ -38,6 +45,7 @@ public class ProductVisionBatches {
     private final VisionImageCache cache;
     private final ObjectMapper mapper;
     private final int maxImages;
+    private final int maxParallelBatches;
     private final ReentrantLock analysisLock = new ReentrantLock();
 
     /**
@@ -46,21 +54,27 @@ public class ProductVisionBatches {
      * @param vision 视觉模型客户端
      * @param cache 本地单图观察存储
      * @param mapper 序列化用于计算摘要的模型设置
-     * @param maxImages 单次待识别图片的数量上限，较小批次可缩短复杂响应的等待时间
+     * @param maxImages 单次请求可包含的图片数上限
+     * @param maxParallelBatches 同时调用模型的批次数上限
      */
     public ProductVisionBatches(
             ProductVisionClient vision,
             VisionImageCache cache,
             ObjectMapper mapper,
-            @Value("${ozon.analysis.max-images-per-request:4}") int maxImages
+            @Value("${ozon.analysis.max-images-per-request:4}") int maxImages,
+            @Value("${ozon.analysis.max-parallel-batches}") int maxParallelBatches
     ) {
         if (maxImages < 1 || maxImages > MAX_SUPPORTED_BATCH_IMAGES) {
             throw new IllegalArgumentException("ozon.analysis.max-images-per-request 必须在 1 到 12 之间。");
+        }
+        if (maxParallelBatches < 1) {
+            throw new IllegalArgumentException("ozon.analysis.max-parallel-batches 必须大于零。");
         }
         this.vision = vision;
         this.cache = cache;
         this.mapper = mapper;
         this.maxImages = maxImages;
+        this.maxParallelBatches = maxParallelBatches;
     }
 
     /**
@@ -89,7 +103,7 @@ public class ProductVisionBatches {
     }
 
     /**
-     * 依序识别缓存缺失的批次。每批落盘后通知进度，同一实例串行协调分析，避免相同图片重复扣费。
+     * 并行识别本轮缺少缓存的批次。不同分析任务依次检查共享缓存，以复用前一轮已经保存的图片。
      *
      * @param images 待核对的素材，保留采集顺序和当前素材包的编号
      * @param onProgress 缓存检查完成或一批落盘时接收当前结果
@@ -261,7 +275,7 @@ public class ProductVisionBatches {
     }
 
     /**
-     * 依序读取缺失的批次。每批保存并发布进度后再开始下一批，失败时由重试继续处理缺失图片。
+     * 按并发上限提交请求，先返回的批次先保存并推送。单批失败后继续处理其余图片，最后汇总错误。
      *
      * @param batches 本轮需要处理的所有批次
      * @param progress 本轮图片观察与已完成批次
@@ -273,36 +287,69 @@ public class ProductVisionBatches {
             AnalysisProgress progress,
             Consumer<VisionBatchResult> onProgress
     ) throws IOException {
-        for (int index = 0; index < batches.size(); index++) {
-            List<ImageInput> batch = batches.get(index);
-            List<List<ImageObservation>> observations = requestBatch(batch, index + 1, batches.size());
-            saveBatch(batch, observations, progress);
-            progress.completedBatches++;
-            onProgress.accept(snapshot(progress));
+        if (batches.isEmpty()) {
+            return;
+        }
+        Map<Integer, ResponseStatusException> failures = new TreeMap<>();
+        try (ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            CompletionService<List<List<ImageObservation>>> ready = new ExecutorCompletionService<>(workers);
+            Map<Future<List<List<ImageObservation>>>, Integer> running = new HashMap<>();
+            int next = 0;
+            try {
+                while (next < batches.size() || !running.isEmpty()) {
+                    // 工作线程只读素材并请求模型，缓存与 SSE 快照统一由当前线程发布。
+                    while (next < batches.size() && running.size() < maxParallelBatches) {
+                        List<VisionImage> images = batches.get(next).stream().map(ImageInput::image).toList();
+                        Future<List<List<ImageObservation>>> request = ready.submit(() -> vision.analyze(images));
+                        running.put(request, next);
+                        next++;
+                    }
+                    Future<List<List<ImageObservation>>> completed = ready.take();
+                    int index = running.remove(completed);
+                    try {
+                        saveBatch(batches.get(index), completed.get(), progress);
+                        progress.completedBatches++;
+                    } catch (ExecutionException failed) {
+                        Throwable cause = failed.getCause();
+                        if (cause instanceof Error fatal) {
+                            throw fatal;
+                        }
+                        ResponseStatusException problem = cause instanceof ResponseStatusException response
+                                ? response : new ResponseStatusException(HttpStatus.BAD_GATEWAY, "模型调用异常", cause);
+                        failures.put(index + 1, problem);
+                        continue;
+                    } catch (IOException failed) {
+                        failures.put(index + 1, new ResponseStatusException(
+                                HttpStatus.INTERNAL_SERVER_ERROR, "图片观察缓存写入失败", failed));
+                    }
+                    onProgress.accept(snapshot(progress));
+                }
+            } catch (InterruptedException interrupted) {
+                workers.shutdownNow();
+                Thread.currentThread().interrupt();
+                throw new IOException("视觉批次调度被中断。", interrupted);
+            }
+        }
+        if (!failures.isEmpty()) {
+            throw batchFailure(failures, batches.size());
         }
     }
 
     /**
-     * 向模型提交当前批次，调用失败时附上批号以便核对和重试。
+     * 将错误按原始批号排序，供用户定位缺失部分。后续重试会先读取本轮已经保存的观察。
      *
-     * @param batch 当前批次的图片和缓存标识
-     * @param number 当前批号，从 1 开始
-     * @param total 本轮需要发送的批次数
-     * @return 模型返回的观察，顺序与当前批次的图片一致
+     * @param failures 批号与对应的模型或存储错误
+     * @param total 本轮缓存未命中的总批数
+     * @return 带有具体批号、供应商原因及重试提示的错误
      */
-    private List<List<ImageObservation>> requestBatch(
-            List<ImageInput> batch,
-            int number,
-            int total
-    ) {
-        List<VisionImage> images = batch.stream().map(ImageInput::image).toList();
-        try {
-            return vision.analyze(images);
-        } catch (ResponseStatusException error) {
-            String reason = "视觉分析第 " + number + "/" + total + " 批失败。"
-                    + "重试时会复用已经保存的图片观察。" + error.getReason();
-            throw new ResponseStatusException(error.getStatusCode(), reason, error);
+    private ResponseStatusException batchFailure(Map<Integer, ResponseStatusException> failures, int total) {
+        List<String> reasons = new ArrayList<>();
+        for (Map.Entry<Integer, ResponseStatusException> entry : failures.entrySet()) {
+            reasons.add("第 " + entry.getKey() + "/" + total + " 批失败：" + entry.getValue().getReason());
         }
+        ResponseStatusException first = failures.values().iterator().next();
+        String message = "视觉分析" + String.join("；", reasons) + "。重试时会复用已经保存的图片观察。";
+        return new ResponseStatusException(first.getStatusCode(), message, first);
     }
 
     /**

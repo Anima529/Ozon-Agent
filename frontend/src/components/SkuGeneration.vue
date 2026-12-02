@@ -1,6 +1,6 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { queryGeneration, requestGeneration, requestImageReview, requestRegeneration } from '../api/generation.js'
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { requestGeneration, requestImageReview, requestRegeneration, streamImageBatch } from '../api/generation.js'
 import SkuImageReview from './SkuImageReview.vue'
 import SkuSetDownload from './SkuSetDownload.vue'
 
@@ -13,16 +13,16 @@ const version = ref('')
 const statuses = ref({})
 const errors = ref({})
 const renderUpdates = ref({})
-const active = ref('')
-const querying = ref('')
 const queryRetryAt = ref({})
-const reviewing = ref('')
 const reviewErrors = ref({})
 const reviewRetryAt = new Map()
 const readError = ref('')
 const currentTime = ref(Date.now())
 const completed = computed(countComplete)
 const hasReadyImages = computed(hasUnstartedImages)
+const active = reactive(new Map())
+const reviewing = reactive(new Map())
+const panelConnection = new AbortController()
 const QUERY_TICK_MS = 1000
 const FAILED_QUERY_DELAY_MS = 10_000
 const REVIEW_PENDING_POLL_MS = 5_000
@@ -65,14 +65,31 @@ function isComplete(state) {
   return state.status === 'COMPLETE'
 }
 
-/** 读取当前计划摘要和所有单图进度，页面恢复时只读本地记录。 */
-async function restoreGeneration() {
+/**
+ * 读取本地进度。并行操作可能在请求期间完成，只合并其间没有更新的卡片。
+ *
+ * @param {string} [onlyImageId] 响应丢失时只恢复这张图，首次打开时读取全部
+ */
+async function restoreGeneration(onlyImageId) {
+  const before = { ...statuses.value }
   try {
     const view = await requestGeneration(props.skuPath)
-    version.value = view.planVersion
-    for (const image of view.images) {
-      statuses.value[image.imageId] = image
+    if (!mounted) {
+      return
     }
+    if (version.value && version.value !== view.planVersion) {
+      readError.value = '套图计划已变更，请重新打开当前规格。'
+      return
+    }
+    version.value = view.planVersion
+    readError.value = ''
+    for (const image of view.images) {
+      const id = image.imageId
+      if ((!onlyImageId || onlyImageId === id) && statuses.value[id] === before[id]) {
+        statuses.value[id] = image
+      }
+    }
+    checkBackgroundActions()
   } catch (error) {
     readError.value = error.message
   }
@@ -118,7 +135,7 @@ function needsAutomaticQuery(imageId) {
  */
 function hasUnstartedImages() {
   for (const image of props.images) {
-    if (canStartImage(image.imageId)) {
+    if (canStartImage(image.imageId) && !active.has(image.imageId)) {
       return true
     }
   }
@@ -132,7 +149,7 @@ function hasUnstartedImages() {
  * @returns {string} 自动查询或保存的等待说明
  */
 function automaticQueryLabel(imageId) {
-  if (querying.value === imageId) {
+  if (active.get(imageId) === 'QUERY') {
     return '正在查询原操作'
   }
   const seconds = Math.ceil((nextQueryTime(imageId) - currentTime.value) / 1000)
@@ -143,81 +160,162 @@ function automaticQueryLabel(imageId) {
 }
 
 /**
- * 按计划顺序提交尚未开始的图。自动查询独立推进已提交的图。
+ * 把用户选定的全部待生成图片一次交给后端，单图也使用同一流程。
  *
- * @param {object[]} images 用户明确选择提交的单图列表
+ * @param {object[]} images 用户选择生成的计划图
  */
-async function generateImages(images) {
-  if (active.value || !version.value) {
-    return
-  }
-  for (const image of images) {
-    if (!mounted) {
-      break
-    }
-    if (!canStartImage(image.imageId)) {
-      continue
-    }
-    active.value = image.imageId
-    errors.value[image.imageId] = ''
-    try {
-      statuses.value[image.imageId] = await requestGeneration(
-        props.skuPath,
-        image.imageId,
-        version.value,
-      )
-    } catch (error) {
-      errors.value[image.imageId] = error.message
-    }
-  }
-  active.value = ''
+function generateImages(images) {
+  const ids = images.map(image => image.imageId).filter(canStartImage)
+  void runBatch('GENERATE', ids)
 }
 
 /**
- * 复用这张图的计划提交新版。提交响应丢失时先读取服务端状态，避免直接再提交一次。
+ * 同批只占一个浏览器连接。跟踪各图独立的生成及质检阶段，避免重复点击和轮询重叠。
  *
- * @param {string} imageId 要重新生成的图片编号
+ * @param {'GENERATE'|'QUERY'|'REVIEW'} action 当前批次的操作
+ * @param {string[]} ids 本次计划处理的图片编号
+ */
+async function runBatch(action, ids) {
+  if (!mounted || !version.value) {
+    return
+  }
+  const pending = new Set()
+  const reviewKeys = new Map()
+  const batchId = Symbol(action)
+  for (const id of ids) {
+    if (action === 'REVIEW') {
+      const key = reviewKey(id)
+      if (active.has(id) || reviewing.has(key)) {
+        continue
+      }
+      reviewing.set(key, batchId)
+      reviewKeys.set(id, key)
+    } else {
+      if (active.has(id)) {
+        continue
+      }
+      active.set(id, action)
+      errors.value[id] = ''
+    }
+    pending.add(id)
+  }
+  if (!pending.size) {
+    return
+  }
+
+  /**
+   * 释放本批持有的质检标记。若同图已开始其他请求，保留新请求的进度。
+   *
+   * @param {string} id 已结束的计划图编号
+   */
+  function releaseReview(id) {
+    const key = reviewKeys.get(id)
+    if (reviewing.get(key) === batchId) {
+      reviewing.delete(key)
+    }
+    reviewKeys.delete(id)
+  }
+
+  /**
+   * 应用单图事件，收到成图即释放该图的生成状态，质检继续跟踪同一个版本。
+   *
+   * @param {object} update 服务端返回的生成状态、质检结果或单图错误
+   */
+  function receive(update) {
+    if (!mounted) {
+      return
+    }
+    const id = update.imageId
+    if (pending.delete(id) && action !== 'REVIEW') {
+      active.delete(id)
+      if (action === 'QUERY') {
+        queryRetryAt.value[id] = Date.now() + (update.error ? FAILED_QUERY_DELAY_MS : QUERY_TICK_MS)
+      }
+    }
+
+    if (update.image) {
+      // 读取已有成图时，不能覆盖同一页面刚开始的返工或已切换的布局版本。
+      if (action === 'REVIEW') {
+        const stale = active.has(id) || reviewKeys.get(id) !== reviewKey(id)
+        releaseReview(id)
+        if (stale) {
+          return
+        }
+      }
+      statuses.value[id] = update.image
+      if (update.reviewRevision) {
+        const key = reviewKey(id)
+        reviewKeys.set(id, key)
+        reviewing.set(key, batchId)
+      }
+      return
+    }
+
+    const key = reviewKeys.get(id)
+    if (key) {
+      if (key === reviewKey(id)) {
+        if (update.report) {
+          applyReport(id, key, update.report)
+        } else {
+          reviewErrors.value[key] = update.error
+        }
+      }
+      releaseReview(id)
+    } else if (!update.reviewRevision && update.error) {
+      errors.value[id] = update.error
+    }
+  }
+
+  try {
+    await streamImageBatch(props.skuPath, version.value, action, [...pending], receive, panelConnection.signal)
+  } catch (error) {
+    if (mounted) {
+      for (const id of pending) {
+        if (action !== 'REVIEW') {
+          errors.value[id] = error.message
+          queryRetryAt.value[id] = Date.now() + FAILED_QUERY_DELAY_MS
+        }
+      }
+      for (const key of reviewKeys.values()) {
+        reviewErrors.value[key] = error.message
+      }
+      // 连接中断只读回已落盘的进度，禁止据此重新提交首次生成。
+      await restoreGeneration()
+    }
+  } finally {
+    if (action !== 'REVIEW') {
+      for (const id of pending) {
+        active.delete(id)
+      }
+    }
+    for (const id of reviewKeys.keys()) {
+      releaseReview(id)
+    }
+  }
+}
+
+/**
+ * 提交当前图片的一次明确返工，响应丢失时只恢复这张图的已保存进度。
+ *
+ * @param {string} imageId 要重新生成的计划图编号
  */
 async function regenerateImage(imageId) {
   const current = statuses.value[imageId]
-  if (active.value || !version.value || !current?.canRegenerate) {
+  if (!current?.canRegenerate || active.has(imageId)) {
     return
   }
-  active.value = imageId
+  active.set(imageId, 'REGENERATE')
   errors.value[imageId] = ''
   try {
-    const revisionId = window.crypto.randomUUID()
     statuses.value[imageId] = await requestRegeneration(
-      props.skuPath,
-      imageId,
-      version.value,
-      current.attemptId,
-      revisionId,
+      props.skuPath, imageId, version.value, current.attemptId, window.crypto.randomUUID(),
     )
   } catch (error) {
     errors.value[imageId] = error.message
-    await restoreGeneration()
+    await restoreGeneration(imageId)
   } finally {
-    active.value = ''
-  }
-}
-
-/**
- * 只查询同一次操作。浏览器与后端通信失败时适当延后下一次查询。
- *
- * @param {string} imageId 已提交的单图编号
- */
-async function queryImage(imageId) {
-  querying.value = imageId
-  errors.value[imageId] = ''
-  try {
-    statuses.value[imageId] = await queryGeneration(props.skuPath, imageId, version.value)
-    queryRetryAt.value[imageId] = Date.now() + QUERY_TICK_MS
-  } catch (error) {
-    queryRetryAt.value[imageId] = Date.now() + FAILED_QUERY_DELAY_MS
-    errors.value[imageId] = error.message
-  } finally {
-    querying.value = ''
+    active.delete(imageId)
+    checkReadyReviews()
   }
 }
 
@@ -232,51 +330,60 @@ function reviewKey(imageId) {
 }
 
 /**
- * 自动审核已发布成图，或按用户操作重试质检失败。其它页面正在审核时稍后读取结果。
+ * 保存当前成图的审核结果；其他工作台仍在质检时按间隔再读。
+ *
+ * @param {string} imageId 当前图编号
+ * @param {string} key 请求对应的版本键
+ * @param {object} report 后端返回的质检报告
+ */
+function applyReport(imageId, key, report) {
+  statuses.value[imageId] = { ...statuses.value[imageId], review: report }
+  reviewErrors.value[key] = ''
+  if (report.status === 'CHECKING') {
+    reviewRetryAt.set(key, Date.now() + REVIEW_PENDING_POLL_MS)
+  } else {
+    reviewRetryAt.delete(key)
+  }
+}
+
+/**
+ * 用户明确重试某张图的技术失败，只向原成图版本发起质检。
  *
  * @param {string} imageId 已完成的图片编号
- * @param {boolean} retry 是否明确重试技术失败
  */
-async function runImageReview(imageId, retry = false) {
-  const revision = statuses.value[imageId]?.artifactRevision
-  if (!mounted || !version.value || !revision || reviewing.value) {
+async function retryImageReview(imageId) {
+  const key = reviewKey(imageId)
+  const state = statuses.value[imageId]
+  if (reviewing.has(key) || state?.status !== 'COMPLETE') {
     return
   }
-  const key = reviewKey(imageId)
-  reviewing.value = key
+  reviewing.set(key, true)
   reviewErrors.value[key] = ''
   try {
-    const report = await requestImageReview(props.skuPath, imageId, version.value, revision, retry)
+    const report = await requestImageReview(props.skuPath, imageId, version.value, state.artifactRevision, true)
     if (mounted && key === reviewKey(imageId)) {
-      statuses.value[imageId] = { ...statuses.value[imageId], review: report }
-    }
-    if (report.status === 'CHECKING') {
-      reviewRetryAt.set(key, Date.now() + REVIEW_PENDING_POLL_MS)
-    } else {
-      reviewRetryAt.delete(key)
+      applyReport(imageId, key, report)
     }
   } catch (error) {
     reviewErrors.value[key] = error.message
   } finally {
-    reviewing.value = ''
+    reviewing.delete(key)
   }
 }
 
-/** 每次只启动一张已发布成图的质检，已保存的结论与失败记录保持可见。 */
+/** 工作台打开或恢复时，一次提交所有已发布且缺少质检报告的成图。 */
 function checkReadyReviews() {
-  if (!mounted || !version.value || reviewing.value) {
-    return
-  }
+  const ids = []
   for (const image of props.images) {
-    const imageId = image.imageId
-    const state = statuses.value[imageId]
-    const key = reviewKey(imageId)
+    const id = image.imageId
+    const state = statuses.value[id]
+    const key = reviewKey(id)
     if (state?.status === 'COMPLETE' && state.artifactRevision && (!state.review || state.review.status === 'CHECKING')
       && !reviewErrors.value[key] && Date.now() >= (reviewRetryAt.get(key) ?? 0)) {
-      void runImageReview(imageId)
-      return
+      ids.push(id)
     }
   }
+  void runBatch('REVIEW', ids)
 }
 
 /**
@@ -308,7 +415,7 @@ async function applyImageLayout(event, image) {
   const input = event.currentTarget
   const file = input.files[0]
   input.value = ''
-  if (!file || active.value || !version.value) {
+  if (!file || active.has(image.imageId) || !version.value) {
     return
   }
 
@@ -317,7 +424,7 @@ async function applyImageLayout(event, image) {
     if (!layout || typeof layout !== 'object' || Array.isArray(layout)) {
       throw new Error('布局文件须包含当前图片的裁切或测量线。')
     }
-    await saveImageLayout(image, layout)
+    saveImageLayout(image, layout)
   } catch (error) {
     errors.value[image.imageId] = error instanceof SyntaxError ? '布局文件不是有效的 JSON。' : error.message
   }
@@ -328,8 +435,8 @@ async function applyImageLayout(event, image) {
  *
  * @param {object} image 当前图片的计划
  */
-async function redesignImage(image) {
-  await saveImageLayout(image, { redesign: true })
+function redesignImage(image) {
+  saveImageLayout(image, { redesign: true })
 }
 
 /**
@@ -339,43 +446,34 @@ async function redesignImage(image) {
  * @param {object} layout 待提交的原图布局或重新排版请求
  */
 async function saveImageLayout(image, layout) {
-  if (active.value || !version.value) {
+  const id = image.imageId
+  if (active.has(id)) {
     return
   }
-  active.value = image.imageId
-  errors.value[image.imageId] = ''
+  active.set(id, 'LAYOUT')
+  errors.value[id] = ''
   try {
-    statuses.value[image.imageId] = await requestGeneration(props.skuPath, image.imageId, version.value, layout)
-    renderUpdates.value[image.imageId] = (renderUpdates.value[image.imageId] ?? 0) + 1
+    statuses.value[id] = await requestGeneration(props.skuPath, id, version.value, layout)
+    renderUpdates.value[id] = (renderUpdates.value[id] ?? 0) + 1
   } catch (error) {
-    errors.value[image.imageId] = error.message
+    errors.value[id] = error.message
   } finally {
-    active.value = ''
+    active.delete(id)
+    checkReadyReviews()
   }
 }
 
-/** 刷新倒计时，优先查询等待时间最长的已到期操作。只允许一个自动查询在途。 */
+/** 刷新倒计时，到期的原操作各自查询，远端要求的等待期间不占请求名额。 */
 function checkWaitingImages() {
   currentTime.value = Date.now()
-  if (!mounted || !version.value || querying.value) {
-    return
-  }
-  let nextImage = ''
-  let earliestTime = Infinity
+  const ids = []
   for (const image of props.images) {
-    const imageId = image.imageId
-    if (imageId === active.value || !needsAutomaticQuery(imageId)) {
-      continue
-    }
-    const queryTime = nextQueryTime(imageId)
-    if (queryTime <= currentTime.value && queryTime < earliestTime) {
-      nextImage = imageId
-      earliestTime = queryTime
+    const id = image.imageId
+    if (needsAutomaticQuery(id) && currentTime.value >= nextQueryTime(id)) {
+      ids.push(id)
     }
   }
-  if (nextImage) {
-    void queryImage(nextImage)
-  }
+  void runBatch('QUERY', ids)
 }
 
 /** 同时推进原生图查询与已完成成图的质检。 */
@@ -390,9 +488,10 @@ function startGenerationPanel() {
   void restoreGeneration()
 }
 
-/** 离开当前规格时关闭倒计时并停止提交套图后续图片，已提交单图仍可恢复。 */
+/** 离开当前规格时关闭倒计时和进度连接，后端已接受的本批操作继续保存。 */
 function stopSubmitting() {
   mounted = false
+  panelConnection.abort()
   window.clearInterval(queryClock)
 }
 
@@ -410,7 +509,7 @@ onUnmounted(stopSubmitting)
         <progress v-if="images.length" aria-label="已生成图片" :value="completed" :max="images.length"></progress>
       </div>
       <p>每张新图的构图、俄语和标注由图像模型生成。每次重新生成会为该图提交一次新请求。</p>
-      <button type="button" :disabled="Boolean(active) || !hasReadyImages" @click="generateImages(images)">
+      <button type="button" :disabled="!hasReadyImages" @click="generateImages(images)">
         生成或继续整套
       </button>
       <SkuSetDownload
@@ -425,26 +524,27 @@ onUnmounted(stopSubmitting)
         <h4>
           {{ typeLabels.get(image.type) ?? image.type }}
           <span class="render-label" :data-status="statuses[image.imageId]?.status">
-            {{ active === image.imageId ? '处理中' : stateLabels[statuses[image.imageId]?.status] }}
+            <template v-if="active.has(image.imageId)">处理中</template>
+            <template v-else>{{ stateLabels[statuses[image.imageId]?.status] }}</template>
           </span>
           <small v-if="statuses[image.imageId]?.legacyLayout">（历史排版）</small>
         </h4>
-        <button v-if="canStartImage(image.imageId)" type="button" :disabled="Boolean(active)" @click="generateImages([image])">
+        <button v-if="canStartImage(image.imageId)" type="button" :disabled="active.has(image.imageId)" @click="generateImages([image])">
           用模型生成此图
         </button>
         <p v-if="needsAutomaticQuery(image.imageId)">{{ automaticQueryLabel(image.imageId) }}</p>
         <button
           v-if="statuses[image.imageId]?.status === 'UNCONFIRMED'"
           type="button"
-          :disabled="Boolean(querying) || Boolean(active)"
-          @click="queryImage(image.imageId)"
+          :disabled="active.has(image.imageId)"
+          @click="runBatch('QUERY', [image.imageId])"
         >
-          {{ querying === image.imageId ? '正在查询原操作' : '再次查询原操作' }}
+          {{ active.get(image.imageId) === 'QUERY' ? '正在查询原操作' : '再次查询原操作' }}
         </button>
         <button
           v-if="statuses[image.imageId]?.canRegenerate"
           type="button"
-          :disabled="Boolean(active) || querying === image.imageId"
+          :disabled="active.has(image.imageId)"
           @click="regenerateImage(image.imageId)"
         >
           重新生成
@@ -452,7 +552,7 @@ onUnmounted(stopSubmitting)
         <button
           v-if="statuses[image.imageId]?.status === 'COMPLETE' && statuses[image.imageId]?.legacyLayout"
           type="button"
-          :disabled="Boolean(active)"
+          :disabled="active.has(image.imageId)"
           @click="redesignImage(image)"
         >
           重新排版（复用底图）
@@ -462,7 +562,7 @@ onUnmounted(stopSubmitting)
           <input
             type="file"
             accept=".json,application/json"
-            :disabled="Boolean(active)"
+            :disabled="active.has(image.imageId)"
             @change="applyImageLayout($event, image)"
           >
         </label>
@@ -496,12 +596,12 @@ onUnmounted(stopSubmitting)
           :version="version"
           :revision="statuses[image.imageId].artifactRevision"
           :report="statuses[image.imageId]?.review"
-          :busy="reviewing === reviewKey(image.imageId)"
+          :busy="reviewing.has(reviewKey(image.imageId))"
           :error="reviewErrors[reviewKey(image.imageId)]"
           :previous="statuses[image.imageId]?.status !== 'COMPLETE'"
-          :can-retry="statuses[image.imageId]?.status === 'COMPLETE' && (!reviewing || reviewing === reviewKey(image.imageId))"
-          @retry="runImageReview(image.imageId, true)"
-          @saved="statuses[image.imageId].review = $event"
+          :can-retry="statuses[image.imageId]?.status === 'COMPLETE'"
+          @retry="retryImageReview(image.imageId)"
+          @saved="statuses[image.imageId] = { ...statuses[image.imageId], review: $event }"
           @refresh="restoreGeneration"
         />
       </article>

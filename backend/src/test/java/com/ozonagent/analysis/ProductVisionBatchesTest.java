@@ -23,6 +23,10 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -30,39 +34,31 @@ class ProductVisionBatchesTest {
     private final ObjectMapper mapper = new ObjectMapper();
 
     /**
-     * 验证 25 张图依序分三批、失败后复用已保存单图。同一图片可换编号复用，内容或模型变化会重新识别。
+     * 验证 25 张图分三批并行处理、单批失败后复用其他两批保存的观察。同一图片可换编号复用，内容或模型变化会重新识别。
      *
      * @param runs 用于保存和重启加载缓存的测试目录
      * @throws IOException 测试素材或缓存读写失败
      */
     @Test
     void partitionsAndResumesWithContentScopedCache(@TempDir Path runs) throws IOException {
-        List<VisionImage> images = new ArrayList<>();
-        for (int index = 0; index < 25; index++) {
-            String id = index == 0 ? "sku" : "detailImages-" + (index - 1);
-            Path file = Files.write(runs.resolve(id + ".jpg"), new byte[]{(byte) index});
-            String field = index == 0 ? "skuList[0]._skuImage" : "detailImages[" + (index - 1) + "]";
-            ProductImageSource source = new ProductImageSource(field, null, null);
-            SkuAsset asset = new SkuAsset("offer", null, field, null, null, 10, 10, "image/jpeg", null);
-            images.add(new VisionImage(new SkuMaterial(id, source, asset, null), file));
-        }
+        List<VisionImage> images = sampleImages(runs, 25);
         StubVision vision = new StubVision(mapper, "model-a", true);
         ProductVisionBatches initial = new ProductVisionBatches(
-                vision, new VisionImageCache(runs.toString(), mapper), mapper, 12
+                vision, new VisionImageCache(runs.toString(), mapper), mapper, 12, 2
         );
         ResponseStatusException failure = assertThrows(ResponseStatusException.class,
                 () -> initial.analyze(images));
         assertTrue(failure.getReason().contains("2/3"));
-        assertEquals(List.of(12, 12), vision.calls);
+        assertEquals(List.of(1, 12, 12), vision.calls.stream().sorted().toList());
 
         StubVision restarted = new StubVision(mapper, "model-a", false);
         ProductVisionBatches service = new ProductVisionBatches(
-                restarted, new VisionImageCache(runs.toString(), mapper), mapper, 12
+                restarted, new VisionImageCache(runs.toString(), mapper), mapper, 12, 2
         );
         VisionBatchResult complete = service.analyze(images);
-        assertEquals(List.of(12, 1), restarted.calls);
-        assertEquals(12, complete.reusedAssetIds().size());
-        assertEquals(2, complete.batchCount());
+        assertEquals(List.of(12), restarted.calls);
+        assertEquals(13, complete.reusedAssetIds().size());
+        assertEquals(1, complete.batchCount());
         assertEquals(0, complete.omittedCount());
         assertEquals(images.stream().map(image -> image.material().id()).toList(), complete.analyzedAssetIds());
         assertEquals(25, complete.findings().size());
@@ -91,14 +87,14 @@ class ProductVisionBatchesTest {
 
         StubVision otherModel = new StubVision(mapper, "model-b", false);
         ProductVisionBatches switched = new ProductVisionBatches(
-                otherModel, new VisionImageCache(runs.toString(), mapper), mapper, 4
+                otherModel, new VisionImageCache(runs.toString(), mapper), mapper, 4, 2
         );
         assertTrue(switched.analyze(images).reusedAssetIds().isEmpty());
-        assertEquals(List.of(4, 4, 4, 4, 4, 4, 1), otherModel.calls);
+        assertEquals(List.of(1, 4, 4, 4, 4, 4, 4), otherModel.calls.stream().sorted().toList());
     }
 
     /**
-     * 验证第一批结果在请求第二批之前发布，进度快照与实际模型调用一一对应。
+     * 并发设为 1 时，验证第一批结果在请求第二批之前发布，进度快照与实际模型调用一一对应。
      *
      * @param runs 用于图片和缓存的临时目录
      * @throws IOException 创建测试素材或缓存失败
@@ -113,7 +109,7 @@ class ProductVisionBatchesTest {
         VisionImage primary = new VisionImage(new SkuMaterial("sku", source, asset, null), primaryPath);
         VisionImage candidate = new VisionImage(new SkuMaterial("detailImages-0", source, asset, null), candidatePath);
         ProductVisionBatches batches = new ProductVisionBatches(
-                vision, new VisionImageCache(runs.toString(), mapper), mapper, 1
+                vision, new VisionImageCache(runs.toString(), mapper), mapper, 1, 1
         );
         List<List<String>> published = new ArrayList<>();
         VisionBatchResult result = batches.analyze(List.of(primary, candidate), progress -> {
@@ -124,6 +120,83 @@ class ProductVisionBatchesTest {
         assertEquals(List.of(List.of(), List.of("sku"), List.of("sku", "detailImages-0")), published);
         assertEquals(2, result.totalImageCount());
         assertEquals(2, result.batchCount());
+    }
+
+    /**
+     * 第一批故意等待，第二批先返回并补位。后三批的进度可见后才允许第一批结束。
+     *
+     * @param runs 素材与缓存的临时目录
+     * @throws IOException 读取本地图片或缓存失败
+     */
+    @Test
+    void streamsFastBatchesWhileFirstIsRunning(@TempDir Path runs) throws IOException {
+        List<VisionImage> images = sampleImages(runs, 4);
+        CountDownLatch firstStarted = new CountDownLatch(1);
+        CountDownLatch releaseFirst = new CountDownLatch(1);
+        AtomicInteger active = new AtomicInteger();
+        AtomicInteger peak = new AtomicInteger();
+        StubVision vision = new StubVision(mapper, "parallel", false) {
+            /**
+             * 保持规格原图的请求在途，同时记录其他批次进入或离开的情况。
+             *
+             * @param batch 本批仅含一张图片
+             * @return 本批对应的图片观察
+             */
+            @Override
+            public List<List<ImageObservation>> analyze(List<VisionImage> batch) {
+                peak.accumulateAndGet(active.incrementAndGet(), Math::max);
+                try {
+                    if ("sku".equals(batch.getFirst().material().id())) {
+                        firstStarted.countDown();
+                        assertTrue(releaseFirst.await(5, TimeUnit.SECONDS));
+                    } else {
+                        assertTrue(firstStarted.await(5, TimeUnit.SECONDS));
+                    }
+                    return super.analyze(batch);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError(interrupted);
+                } finally {
+                    active.decrementAndGet();
+                }
+            }
+        };
+        ProductVisionBatches batches = new ProductVisionBatches(
+                vision, new VisionImageCache(runs.toString(), mapper), mapper, 1, 2
+        );
+        List<List<String>> published = new ArrayList<>();
+        VisionBatchResult result = batches.analyze(images, progress -> {
+            published.add(progress.analyzedAssetIds());
+            if (progress.batchCount() == 3) {
+                releaseFirst.countDown();
+            }
+        });
+
+        assertEquals(2, peak.get());
+        assertEquals(List.of("detailImages-0", "detailImages-1", "detailImages-2"), published.get(3));
+        assertEquals(List.of("sku", "detailImages-0", "detailImages-1", "detailImages-2"), result.analyzedAssetIds());
+        assertEquals(4, result.batchCount());
+    }
+
+    /**
+     * 写入字节内容各不相同的素材，按规格原图、连续详情图排列。
+     *
+     * @param runs 测试素材目录
+     * @param count 要写入的素材数量
+     * @return 包含原图和详情图的素材列表
+     * @throws IOException 素材写入失败
+     */
+    private List<VisionImage> sampleImages(Path runs, int count) throws IOException {
+        List<VisionImage> images = new ArrayList<>();
+        for (int index = 0; index < count; index++) {
+            String id = index == 0 ? "sku" : "detailImages-" + (index - 1);
+            Path file = Files.write(runs.resolve(id + ".jpg"), new byte[]{(byte) index});
+            String field = index == 0 ? "skuList[0]._skuImage" : "detailImages[" + (index - 1) + "]";
+            ProductImageSource source = new ProductImageSource(field, null, null);
+            SkuAsset asset = new SkuAsset("offer", null, field, null, null, 10, 10, "image/jpeg", null);
+            images.add(new VisionImage(new SkuMaterial(id, source, asset, null), file));
+        }
+        return images;
     }
 
     /** 验证只有一次视觉调用的旧报告仍能读取并显示原有覆盖数。 */
@@ -146,7 +219,7 @@ class ProductVisionBatchesTest {
     private static class StubVision extends ProductVisionClient {
         private final String model;
         private final boolean failSecond;
-        private final List<Integer> calls = new ArrayList<>();
+        private final List<Integer> calls = new CopyOnWriteArrayList<>();
 
         /**
          * 构造可控的模型替身。需要时仅在第二批模拟一次服务失败。
@@ -157,7 +230,7 @@ class ProductVisionBatchesTest {
          * @throws IOException 提示词资源不可读
          */
         private StubVision(ObjectMapper mapper, String model, boolean failSecond) throws IOException {
-            super(mapper, new NervGateReasoningClient("", "", model));
+            super(mapper, new NervGateReasoningClient("", "", model, 5));
             this.model = model;
             this.failSecond = failSecond;
         }
@@ -181,7 +254,7 @@ class ProductVisionBatchesTest {
         @Override
         public List<List<ImageObservation>> analyze(List<VisionImage> images) {
             calls.add(images.size());
-            if (failSecond && calls.size() == 2) {
+            if (failSecond && "detailImages-11".equals(images.getFirst().material().id())) {
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "模拟第二批暂时失败。");
             }
             ImageObservation observation = new ImageObservation("颜色", "蓝色", null, "手柄", "蓝色握把", "下部");

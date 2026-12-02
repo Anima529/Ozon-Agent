@@ -133,7 +133,7 @@ class ImageQualityServiceTest {
          * @param responses 已准备的审核结果
          */
         private StubReasoning(List<String> responses) {
-            super("", "", "");
+            super("", "", "", 5);
             this.responses = responses;
         }
 

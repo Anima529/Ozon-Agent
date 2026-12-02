@@ -58,9 +58,9 @@ class ProductAnalysisTest {
         ProductImportService parser = new ProductImportService(mapper);
         SkuAssetService assets = new SkuAssetService(store, parser, new SkuImageDownloader(), mapper);
         SkuMaterialBundleService bundles = new SkuMaterialBundleService(store, parser, assets, mapper);
-        ProductVisionClient disabled = new ProductVisionClient(mapper, new NervGateReasoningClient("", "", ""));
+        ProductVisionClient disabled = new ProductVisionClient(mapper, new NervGateReasoningClient("", "", "", 5));
         ProductVisionBatches vision = new ProductVisionBatches(
-                disabled, new VisionImageCache(runs.toString(), mapper), mapper, 4
+                disabled, new VisionImageCache(runs.toString(), mapper), mapper, 4, 2
         );
         ProductAnalysisService service = new ProductAnalysisService(
                 store, parser, assets, bundles, new SkuTextFacts(), vision, mapper

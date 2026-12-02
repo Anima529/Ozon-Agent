@@ -1,3 +1,37 @@
+import { readServerEvents } from './serverEvents.js'
+
+/**
+ * 用一个连接提交选定图片，服务端同时处理整批并逐图返回成图与质检进度。
+ *
+ * @param {string} skuPath 当前选定规格
+ * @param {string} version 当前计划摘要
+ * @param {string} action GENERATE、QUERY 或 REVIEW
+ * @param {string[]} imageIds 本轮实际需要处理的图片
+ * @param {function} onImage 更新对应单图的回调
+ * @param {AbortSignal} signal 离开工作台时释放进度连接
+ */
+export async function streamImageBatch(skuPath, version, action, imageIds, onImage, signal) {
+  const query = new URLSearchParams({ version, action })
+  const response = await fetch(`${skuPath}/generation/batch?${query}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream, application/problem+json' },
+    body: JSON.stringify(imageIds),
+    signal,
+  })
+  if (!response.ok) {
+    await readGenerationResponse(response)
+  }
+  for await (const event of readServerEvents(response)) {
+    if (event.name === 'complete') {
+      return
+    }
+    if (event.name === 'image') {
+      onImage(event.payload)
+    }
+  }
+  throw new Error('进度连接已中断，请查看已保存的单图结果。')
+}
+
 /**
  * 加载当前套图进度或推进固定版本下的一张图。
  *
@@ -105,19 +139,6 @@ export async function downloadImageSet(skuPath, version, includeWarnings) {
     file: await response.blob(),
     fileName,
   }
-}
-
-/**
- * 查询已经提交的单图操作，未提交的图片保持待生成。
- *
- * @param {string} skuPath 当前规格的 API 根路径
- * @param {string} imageId 已有操作记录的单图编号
- * @param {string} version 当前套图版本
- * @returns {Promise<object>} 当前单图操作状态
- */
-export async function queryGeneration(skuPath, imageId, version) {
-  const path = `${skuPath}/generation/${encodeURIComponent(imageId)}/query?version=${encodeURIComponent(version)}`
-  return readGenerationResponse(await fetch(path, { method: 'POST' }))
 }
 
 /**

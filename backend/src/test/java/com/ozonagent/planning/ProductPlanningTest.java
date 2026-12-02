@@ -107,7 +107,7 @@ class ProductPlanningTest {
         SkuAssetService assets = new SkuAssetService(imports, parser, downloader, mapper);
         SkuMaterialBundleService bundles = new SkuMaterialBundleService(imports, parser, assets, mapper);
         ProductVisionBatches batches = new ProductVisionBatches(
-                new ProductVisionClient(mapper, reasoning), new VisionImageCache(runs.toString(), mapper), mapper, 4
+                new ProductVisionClient(mapper, reasoning), new VisionImageCache(runs.toString(), mapper), mapper, 4, 2
         );
         ProductAnalysisService analysis = new ProductAnalysisService(
                 imports, parser, assets, bundles, new SkuTextFacts(), batches, mapper
@@ -435,7 +435,7 @@ class ProductPlanningTest {
          * @param responses 按请求顺序排列的响应文本
          */
         private StubReasoning(List<String> responses) {
-            super("", "", "");
+            super("", "", "", 5);
             this.responses = responses;
         }
 

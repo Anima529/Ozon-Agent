@@ -23,6 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.io.InterruptedIOException;
 import java.net.ConnectException;
 import java.net.UnknownHostException;
+import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
@@ -33,11 +34,11 @@ import java.util.regex.Pattern;
 @Component
 public class NervGateReasoningClient {
     private static final Logger LOGGER = LoggerFactory.getLogger(NervGateReasoningClient.class);
-    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(90);
     private static final Pattern REQUEST_ID = Pattern.compile("(?i)^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?=,|$)");
 
     private final String baseUrl;
     private final String model;
+    private final Duration requestTimeout;
     private final OpenAiChatModel chatModel;
 
     /**
@@ -46,14 +47,20 @@ public class NervGateReasoningClient {
      * @param baseUrl NervGate 推理地址，包含 /v1
      * @param apiKey 仅由服务端使用的请求凭证
      * @param model 推理模型 ID
+     * @param requestTimeoutSeconds 单次商品分析、规划或质检请求的本地超时秒数
      */
     public NervGateReasoningClient(
             @Value("${REASONING_BASE_URL:}") String baseUrl,
             @Value("${REASONING_API_KEY:}") String apiKey,
-            @Value("${REASONING_MODEL:}") String model
+            @Value("${REASONING_MODEL:}") String model,
+            @Value("${REASONING_TIMEOUT_SECONDS:300}") long requestTimeoutSeconds
     ) {
+        if (requestTimeoutSeconds <= 0) {
+            throw new IllegalArgumentException("REASONING_TIMEOUT_SECONDS 必须大于 0。");
+        }
         this.baseUrl = baseUrl;
         this.model = model;
+        this.requestTimeout = Duration.ofSeconds(requestTimeoutSeconds);
         if (baseUrl.isBlank() || apiKey.isBlank() || model.isBlank()) {
             chatModel = null;
         } else {
@@ -62,7 +69,7 @@ public class NervGateReasoningClient {
                     .apiKey(apiKey)
                     .model(model)
                     .maxRetries(0)
-                    .timeout(REQUEST_TIMEOUT)
+                    .timeout(requestTimeout)
                     .build();
             chatModel = OpenAiChatModel.builder().options(options).build();
         }
@@ -217,16 +224,32 @@ public class NervGateReasoningClient {
             return new ResponseStatusException(HttpStatus.BAD_GATEWAY, "NervGate 返回了无法读取的接口响应。");
         }
         if (error instanceof OpenAIIoException) {
-            if (cause instanceof InterruptedIOException) {
+            if (hasTimeoutCause(error)) {
                 return new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT,
-                        "等待 NervGate 返回" + purpose + "结果超时（本地超时设置 " + REQUEST_TIMEOUT.toSeconds() + " 秒）。");
+                        "等待 NervGate 返回" + purpose + "结果超时（本地超时设置 " + requestTimeout.toSeconds() + " 秒）。");
             }
             if (cause instanceof UnknownHostException || cause instanceof ConnectException) {
                 return new ResponseStatusException(HttpStatus.BAD_GATEWAY, "本机无法连接 NervGate，请检查网络或代理。");
             }
             return new ResponseStatusException(HttpStatus.BAD_GATEWAY,
-                    "等待约 " + elapsed.toSeconds() + " 秒后与 NervGate 的连接中断，未收到完整响应。");
+                    "等待约 " + elapsed.toSeconds() + " 秒后与 NervGate 的连接中断，未收到完整响应"
+                            + "（本地超时设置 " + requestTimeout.toSeconds() + " 秒）。");
         }
         return new ResponseStatusException(HttpStatus.BAD_GATEWAY, "NervGate " + purpose + "请求未正常完成，请查看后端日志。");
+    }
+
+    /**
+     * 沿异常链识别 HTTP 超时。SDK 可能在超时异常下面保留关闭套接字时的异常。
+     *
+     * @param error 本次推理请求的通信异常
+     * @return 任一层报告超时时返回 true
+     */
+    private boolean hasTimeoutCause(Throwable error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (cause instanceof InterruptedIOException || cause instanceof HttpTimeoutException) {
+                return true;
+            }
+        }
+        return false;
     }
 }
