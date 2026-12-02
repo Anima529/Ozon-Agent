@@ -1,0 +1,61 @@
+{
+  "manifest_version": 3,
+  "name": "Ozon Agent · 1688 商品采集器",
+  "version": "1.1.1",
+  "description": "从本机 Ozon Agent 工作台按商品链接采集 1688 详情页，也支持原有的文件导出。",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": [
+    "activeTab",
+    "storage",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://detail.1688.com/*",
+    "https://www.alibaba.com/*"
+  ],
+  "background": {
+    "service_worker": "workbench-worker.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://detail.1688.com/offer/*"
+      ],
+      "js": [
+        "content/1688-collector-bundle.js"
+      ],
+      "run_at": "document_start"
+    }
+  ],
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_title": "鸥赞实操测试 · 1688 商品采集器",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "icons/icon128.png"
+      ],
+      "matches": [
+        "https://detail.1688.com/*"
+      ]
+    }
+  ],
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAgf2jiswSf5KJWWtRKiZFDBL5O3HSUQsNR5TVNxzdsXF65XXuhu0xL8LS07cTz1W9+HwZvJJ3Iqfp3EAnAiBhshHB4ymMwNBxuPN/JC3irA9ZIhPt0IjeINxE5T1xEFCAx45c/LGZlWRenLy8OcLbHYIqRkZv2sJrHf3DzPQEDXWfx4/+FPmbGvM0XHZNsBA5kvpnYwG7kh34neMMVbhd4Mjg+B5LF8enyHoK2s3G+htXyGEXHQMYeH6uOO1wKMFDtkkcTQic5ClJIwRW7AGxWtDeLPpDF2V1f/tJrDPQw+jMgk5lqZactFsnHDSA+sYhWKlwUTRksjxYqe4nyTQhyQIDAQAB",
+  "externally_connectable": {
+    "matches": [
+      "http://localhost/*",
+      "http://127.0.0.1/*"
+    ]
+  }
+}

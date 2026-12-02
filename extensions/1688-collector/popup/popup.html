@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>鸥赞实操测试 · 1688 商品采集器</title>
+  <style>
+    :root { font-family: -apple-system, BlinkMacSystemFont, "Microsoft YaHei", sans-serif; color: #0f172a; background: #fff; }
+    * { box-sizing: border-box; }
+    body { margin: 0; width: 360px; min-height: 360px; }
+    .head { padding: 16px; background: linear-gradient(135deg, #d1fae5, #a7f3d0); border-bottom: 1px solid #6ee7b7; display: flex; align-items: center; justify-content: space-between; }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand img { width: 30px; height: 30px; border-radius: 7px; object-fit: contain; }
+    .brand h1 { margin: 0; font-size: 15px; color: #064e3b; }
+    .brand .sub { font-size: 11px; color: #047857; margin-top: 2px; }
+    .version { font-size: 11px; color: #065f46; font-weight: 600; }
+    .body { padding: 14px; display: grid; gap: 12px; }
+    .card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 11px 12px; background: #f8fafc; }
+    .label { font-size: 11px; color: #64748b; font-weight: 600; }
+    .value { font-size: 12px; color: #1e293b; margin-top: 5px; line-height: 1.45; word-break: break-word; }
+    .setting-row { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #1e293b; cursor: pointer; margin-top: 6px; user-select: none; }
+    .setting-row:first-child { margin-top: 0; }
+    .history-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+    .link-btn { border: 0; background: transparent; color: #059669; font-size: 11px; font-weight: 600; cursor: pointer; padding: 2px 4px; }
+    .link-btn.danger { color: #dc2626; }
+    .link-btn:disabled { opacity: 0.45; cursor: default; }
+    .history-list { display: grid; gap: 8px; max-height: 230px; overflow-y: auto; }
+    .empty { font-size: 12px; color: #94a3b8; text-align: center; padding: 18px 8px; }
+    .item { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 9px 10px; display: grid; gap: 6px; }
+    .item-title { font-size: 12px; font-weight: 600; color: #0f172a; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+    .item-meta { font-size: 11px; color: #64748b; display: flex; justify-content: space-between; }
+    .item-actions { display: flex; gap: 6px; }
+    .btn { flex: 1; border: 1px solid #cbd5e1; border-radius: 6px; padding: 5px 8px; background: #fff; color: #0f172a; font-size: 11px; font-weight: 600; cursor: pointer; }
+    .btn:hover { background: #f1f5f9; }
+    .btn.primary { border-color: #10b981; background: #ecfdf5; color: #065f46; }
+    .btn.primary:hover { background: #d1fae5; }
+    .toast { min-height: 18px; font-size: 11px; color: #059669; text-align: center; }
+  </style>
+</head>
+<body>
+  <header class="head">
+    <div class="brand">
+      <img src="../icons/icon128.png" alt="">
+      <div>
+        <h1>鸥赞 · 1688 商品采集器</h1>
+        <div class="sub">TECH-001 配套工具 · 本地 JSON 导出</div>
+      </div>
+    </div>
+    <span id="versionText" class="version"></span>
+  </header>
+
+  <main class="body">
+    <section class="card">
+      <div class="label">当前标签页</div>
+      <div id="pageState" class="value">正在检查…</div>
+    </section>
+
+    <section class="card">
+      <label class="setting-row">
+        <input id="floatingCollectEnabled" type="checkbox" checked>
+        在 1688 商品详情页显示采集悬浮面板
+      </label>
+      <label class="setting-row">
+        <input id="autoDownloadJson" type="checkbox">
+        点击采集后自动下载 JSON 文件
+      </label>
+    </section>
+
+    <section class="card">
+      <div class="history-header">
+        <span class="label">最近采集记录（最多保留 20 条）</span>
+        <div>
+          <button id="exportAllBtn" class="link-btn" type="button">合并导出全部</button>
+          <button id="clearHistoryBtn" class="link-btn danger" type="button">清空</button>
+        </div>
+      </div>
+      <div id="historyList" class="history-list">
+        <div class="empty">暂无采集记录</div>
+      </div>
+    </section>
+
+    <div id="toast" class="toast" aria-live="polite"></div>
+  </main>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

@@ -80,10 +80,6 @@
   outline-color: var(--accent);
 }
 
-.cover-copy > .accent-button {
-  margin-top: 25px;
-}
-
 .intake-tray {
   position: relative;
   isolation: isolate;
@@ -340,10 +336,6 @@
 
   .cover-description br {
     display: none;
-  }
-
-  .cover-copy > .accent-button {
-    margin-top: 17px;
   }
 
   .intake-tray {

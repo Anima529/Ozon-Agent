@@ -1,11 +1,14 @@
 <script setup>
 import { ref } from 'vue'
+import OfferLinkForm from './OfferLinkForm.vue'
 
 defineProps({
   loading: Boolean,
+  collecting: Boolean,
+  error: String,
   stages: { type: Array, required: true },
 })
-const emit = defineEmits(['choose', 'file'])
+const emit = defineEmits(['choose', 'file', 'collect'])
 const dragging = ref(false)
 
 /**
@@ -24,9 +27,8 @@ function handleDrop(event) {
       <p class="cover-kicker"><i aria-hidden="true"></i> PRODUCT IMAGE STUDIO</p>
       <h1 id="intake-title">商品套图<span>创作工作台<span class="title-period" aria-hidden="true">.</span></span></h1>
       <p class="cover-description">导入 1688 商品资料，选择一个 SKU，<br>开始制作 Ozon 俄语商品套图。</p>
-      <button type="button" class="accent-button" :disabled="loading" @click="emit('choose')">
-        选择采集文件 <span aria-hidden="true">↗</span>
-      </button>
+      <OfferLinkForm :disabled="loading" :collecting="collecting" @collect="emit('collect', $event)" />
+      <p v-if="error" role="alert">{{ error }}</p>
     </div>
     <button type="button" class="intake-tray" :class="{ dragging }" :disabled="loading"
       @click="emit('choose')" @dragover.prevent="dragging = true" @dragleave="dragging = false"
@@ -38,7 +40,7 @@ function handleDrop(event) {
         <span class="folder-face"><i>↑</i></span>
       </span>
       <span class="tray-label">
-        <strong>{{ loading ? '正在读取商品…' : dragging ? '松开以导入文件' : '将采集文件拖到这里' }}</strong>
+        <strong>{{ loading && !collecting ? '正在读取文件…' : dragging ? '松开以导入文件' : '选择或拖入采集文件' }}</strong>
         <small>JSON <i>/</i> TXT</small>
       </span>
     </button>
