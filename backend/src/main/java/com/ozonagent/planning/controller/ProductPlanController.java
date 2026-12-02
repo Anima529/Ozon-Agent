@@ -1,6 +1,12 @@
 package com.ozonagent.planning.controller;
 
 import com.ozonagent.planning.model.ProductImagePlan;
+import com.ozonagent.planning.dto.PlanEditRequest;
+import com.ozonagent.planning.dto.PlanEditorState;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import com.ozonagent.planning.service.ProductPlanningService;
 import com.ozonagent.storage.ImagePlanStore;
 import org.springframework.http.ProblemDetail;
@@ -57,6 +63,51 @@ public class ProductPlanController {
     @GetMapping
     public ProductImagePlan read(@PathVariable UUID importId, @PathVariable String skuId) throws IOException {
         return store.read(importId, skuId);
+    }
+
+    /**
+     * 打开规划编辑器并提供可选事实与原稿。
+     *
+     * @param importId 商品导入标识
+     * @param skuId 当前规格
+     * @return 当前编辑状态
+     * @throws IOException 本地记录读取失败
+     */
+    @GetMapping("/editor")
+    public PlanEditorState editor(@PathVariable UUID importId, @PathVariable String skuId) throws IOException {
+        return store.editor(importId, skuId);
+    }
+
+    /**
+     * 保存指定图卡的规划修改。
+     *
+     * @param importId 商品导入标识
+     * @param skuId 当前规格
+     * @param imageId 被编辑的单图编号
+     * @param request 编辑器提交的草稿和版本
+     * @return 保存后的编辑状态
+     * @throws IOException 本地记录读写失败
+     */
+    @PutMapping("/images/{imageId}")
+    public PlanEditorState edit(@PathVariable UUID importId, @PathVariable String skuId,
+                                @PathVariable String imageId, @RequestBody PlanEditRequest request) throws IOException {
+        return planning.edit(importId, skuId, imageId, request);
+    }
+
+    /**
+     * 只将指定图卡恢复为本轮模型原文。
+     *
+     * @param importId 商品导入标识
+     * @param skuId 当前规格
+     * @param imageId 被还原的单图编号
+     * @param revision 页面显示的编辑版本
+     * @return 恢复模型原稿后的编辑状态
+     * @throws IOException 本地记录读写失败
+     */
+    @DeleteMapping("/images/{imageId}")
+    public PlanEditorState restore(@PathVariable UUID importId, @PathVariable String skuId,
+                                   @PathVariable String imageId, @RequestParam String revision) throws IOException {
+        return planning.restore(importId, skuId, imageId, revision);
     }
 
     /**

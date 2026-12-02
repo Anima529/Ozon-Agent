@@ -1,9 +1,7 @@
 package com.ozonagent.generation.service;
 
 import com.ozonagent.analysis.model.FactEvidence;
-import com.ozonagent.analysis.model.FactStatus;
 import com.ozonagent.analysis.model.ProductFact;
-import com.ozonagent.analysis.service.ImageMeasurements;
 import com.ozonagent.planning.model.ImagePlan;
 import com.ozonagent.planning.model.PlanCopy;
 import org.springframework.ai.chat.prompt.PromptTemplate;
@@ -45,8 +43,6 @@ public class ImageGenerationPrompt {
     public String render(String skuName, ImagePlan image, List<ProductFact> facts, List<String> corrections) {
         List<String> copy = new ArrayList<>();
         List<String> evidence = new ArrayList<>();
-        boolean hasDimension = false;
-        boolean nominalLength = false;
         for (PlanCopy caption : image.copy()) {
             if (caption.text() != null && !caption.text().isBlank()) {
                 copy.add(caption.text());
@@ -56,13 +52,9 @@ public class ImageGenerationPrompt {
                     continue;
                 }
                 evidence.add(fact.attribute() + "：" + fact.value());
-                if ("product-dimensions".equals(fact.id())) {
-                    hasDimension = true;
-                    nominalLength = "本体规格长度".equals(fact.attribute());
-                } else if (fact.status() == FactStatus.OBSERVED && ImageMeasurements.hasExplicitLabel(fact)) {
-                    hasDimension = true;
-                    FactEvidence mark = fact.evidence().getFirst();
-                    evidence.add(fact.subject() + " · " + mark.excerpt() + " · " + mark.position());
+                for (FactEvidence source : fact.evidence()) {
+                    evidence.add(fact.subject() + " · " + source.excerpt()
+                            + (source.position() == null ? "" : " · " + source.position()));
                 }
                 break;
             }
@@ -77,8 +69,6 @@ public class ImageGenerationPrompt {
                 Map.entry("composition", image.composition()),
                 Map.entry("evidence", String.join("\n", evidence)),
                 Map.entry("hasEvidence", !evidence.isEmpty()),
-                Map.entry("hasDimension", hasDimension),
-                Map.entry("nominalLength", nominalLength),
                 Map.entry("approvedCopy", String.join("\n", copy)),
                 Map.entry("hasCopy", !copy.isEmpty()),
                 Map.entry("hasCorrections", !corrections.isEmpty()),

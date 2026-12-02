@@ -14,7 +14,6 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -50,12 +49,12 @@ class SkuEvidenceTest {
                 "鹰嘴16cm彩钛蓝路亚钳", "直嘴21cm彩钛蓝路亚钳"), "product-dimensions");
         assertEquals(FactStatus.CONFIRMED, pliers.status());
         assertEquals("本体规格长度", pliers.attribute());
-        assertEquals("21 см", new ProductPlanValidator().dimensionLabel(pliers, SKU));
+        assertEquals("21", pliers.value());
         assertEquals("skuList[0].name", pliers.evidence().getFirst().reference());
         ProductFact straight = get(textFacts("直嘴21cm彩钛红路亚钳+黑色扣失手绳+布袋", "多功能路亚钳", "",
                 "直嘴21cm彩钛红路亚钳", "鹰嘴16cm彩钛红路亚钳"), "product-dimensions");
         assertEquals("本体规格长度", straight.attribute());
-        assertEquals("21 см", new ProductPlanValidator().dimensionLabel(straight, SKU));
+        assertEquals("21", straight.value());
     }
 
     /** 验证单位缺失、单位冲突、包装参数和无测量对象的单个数字均保留核对状态。 */
@@ -80,20 +79,20 @@ class SkuEvidenceTest {
         assertEquals(FactStatus.MISSING, compatibility.status());
     }
 
-    /** 验证无需人工确认即可收录观察，共用图仍需有匹配规格的证据才能用于计划。 */
+    /** 验证无需人工确认即可收录观察，共用图保留原始主体供模型结合当前款判断。 */
     @Test
     void matchesVisibleEvidenceToTheSelectedVariant() {
         String variant = "红色折叠款";
         ProductFact detail = SkuVisualEvidence.qualify(observation("detail", "sku", "侧面结构", "合页连接",
-                SKU, variant), SKU, variant);
+                SKU, variant), SKU);
         ProductFact operation = SkuVisualEvidence.qualify(observation("action", "detailImages-2", "使用动作", "沿合页收拢",
-                null, variant), SKU, variant);
+                null, variant), SKU);
         ProductFact other = SkuVisualEvidence.qualify(observation("other", "images-3", "纹理", "编织纹样",
-                null, "黄色款"), SKU, variant);
+                null, "黄色款"), SKU);
         ProductFact promotion = SkuVisualEvidence.qualify(observation("label", "sku", "宣传标注", "抗菌防水",
-                SKU, variant), SKU, variant);
+                SKU, variant), SKU);
         assertEquals(FactStatus.OBSERVED, detail.status());
-        assertEquals(SKU, operation.skuId());
+        assertNull(operation.skuId());
         assertEquals(FactStatus.OBSERVED, other.status());
         assertNull(other.skuId());
         assertNull(other.reason());
@@ -106,24 +105,8 @@ class SkuEvidenceTest {
         Map<String, ProductFact> facts = validator.eligibleFacts(List.of(detail, operation, other, promotion, scene),
                 SKU, Set.of("sku", "detailImages-2", "images-3"));
         assertTrue(facts.keySet().containsAll(Set.of("detail", "action", "product-scene")));
-        assertFalse(facts.containsKey(other.id()));
+        assertTrue(facts.containsKey(other.id()));
         assertTrue(facts.containsKey(promotion.id()));
-    }
-
-    /** 共用图明确写出同款本体时可供套装引用，其他款或包装的标注保留为图片观察。 */
-    @Test
-    void matchesSharedMeasurementToTheNamedProductInABundle() {
-        String baseName = "红色折叠置物架";
-        String selection = baseName + "+工具包";
-        ProductFact detail = new ProductFact("vision-size", "本体宽度", "45", "cm", null, baseName, FactStatus.OBSERVED,
-                List.of(new FactEvidence("detailImages-2", "45cm", "右卡片两侧边缘")), null);
-        ProductFact other = new ProductFact("vision-other", "本体宽度", "45", "cm", null, "蓝色折叠置物架", FactStatus.OBSERVED,
-                detail.evidence(), null);
-        ProductFact box = new ProductFact("vision-box", "包装宽度", "45", "cm", null, baseName, FactStatus.OBSERVED,
-                detail.evidence(), null);
-        assertEquals(SKU, SkuVisualEvidence.qualify(detail, SKU, selection).skuId());
-        assertNull(SkuVisualEvidence.qualify(other, SKU, selection).skuId());
-        assertNull(SkuVisualEvidence.qualify(box, SKU, selection).skuId());
     }
 
     /**

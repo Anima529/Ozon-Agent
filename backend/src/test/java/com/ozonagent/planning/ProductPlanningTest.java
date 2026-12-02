@@ -1,5 +1,9 @@
 package com.ozonagent.planning;
 
+import com.ozonagent.generation.model.RenderStatus;
+import com.ozonagent.generation.model.StoredImageRender;
+import com.ozonagent.generation.service.ProductGenerationService;
+import com.ozonagent.storage.ImageRenderStore;
 import com.ozonagent.analysis.model.FactEvidence;
 import com.ozonagent.analysis.model.FactStatus;
 import com.ozonagent.analysis.model.ProductAnalysis;
@@ -9,6 +13,10 @@ import com.ozonagent.analysis.service.ProductVisionBatches;
 import com.ozonagent.analysis.service.ProductVisionClient;
 import com.ozonagent.analysis.service.SkuTextFacts;
 import com.ozonagent.planning.controller.ProductPlanController;
+import com.ozonagent.planning.dto.PlanEditRequest;
+import com.ozonagent.planning.dto.PlanEditorState;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import com.ozonagent.planning.model.ImagePlan;
 import com.ozonagent.planning.model.OmittedImageType;
 import com.ozonagent.planning.model.PlanCopy;
@@ -46,7 +54,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -78,23 +85,20 @@ class ProductPlanningTest {
     private final ProductPlanValidator validator = new ProductPlanValidator();
 
     /**
-     * 通过实际 HTTP 入口验证证据与覆盖缺口的修正，以及失败时保留可用结果。
+     * 通过工作台接口验证来源重试、自由规划及人工保存、并发保护和恢复。
      *
      * @param runs 本次测试的运行目录
      * @throws Exception 请求执行、测试素材写入或计划读取失败
      */
     @Test
-    void retriesMissingDimensionsAndRejectsUnsupportedQuantities(@TempDir Path runs) throws Exception {
+    void publishesEditsAndRestoresOriginalWithItsEvidence(@TempDir Path runs) throws Exception {
         String valid = draft(MAIN, false);
         String missingHeight = draft(MAIN + "," + DIMENSION, true);
         String otherSkuQuantity = draft(MAIN.replace("product-material", "foreign-quantity"), false);
-        String inventedQuantity = draft(MAIN.replace("Боросиликатное стекло", "Шесть бокалов"), false);
         String withOptionalNote = valid.replace("\"omissions\":[", "\"omissions\":[\"一条非结构化说明\",");
         String wrapped = "<think>先判断该款型所需的图型。</think>\n规划结果\n```JSON\n" + withOptionalNote + "\n```\n规划结束。";
         String unexplained = "{\"images\":[" + MAIN + "],\"omissions\":[]}";
-        String combined = valid.replace("\"type\":\"MAIN\"", "\"type\":\"MAIN\",\"covers\":[\"DETAIL\",\"SELLING_POINT\"]");
-        StubReasoning reasoning = new StubReasoning(List.of(missingHeight, wrapped, otherSkuQuantity, inventedQuantity,
-                unexplained, combined, unexplained, missingHeight));
+        StubReasoning reasoning = new StubReasoning(List.of(missingHeight, wrapped, otherSkuQuantity, otherSkuQuantity, unexplained));
 
         ImportStore imports = new ImportStore(runs.toString());
         UUID importId = imports.save(Files.readAllBytes(Path.of("../samples/input/1071583053634.json")));
@@ -145,33 +149,107 @@ class ProductPlanningTest {
                 .andExpect(jsonPath("$.facts[1].evidence[0].reference").value("description"))
                 .andExpect(jsonPath("$.omissions[?(@.type == 'DIMENSION')]").isNotEmpty());
         assertEquals(2, reasoning.requests.size());
-        assertFalse(reasoning.requests.getFirst().contains("product-dimensions"));
+        assertTrue(reasoning.requests.getFirst().contains("\"unresolved\""));
         assertFalse(reasoning.requests.getFirst().contains("foreign-quantity"));
         assertTrue(reasoning.requests.get(1).contains("DIMENSION 的文案引用了未知"));
         ProductImagePlan saved = plans.read(importId, SKU);
 
-        http.perform(post(path))
-                .andExpect(status().isBadGateway())
-                .andExpect(jsonPath("$.detail").value(containsString("文案不可自由填写参数或件数")));
-        assertEquals(4, reasoning.requests.size());
-        assertTrue(reasoning.requests.get(3).contains("不适用当前 SKU"));
+        http.perform(post(path)).andExpect(status().isBadGateway());
         assertEquals(saved, plans.read(importId, SKU));
-        http.perform(get(path)).andExpect(status().isOk());
-        assertEquals(4, reasoning.requests.size());
+        http.perform(post(path)).andExpect(status().isOk()).andExpect(jsonPath("$.omissions").isEmpty());
+        assertEquals(5, reasoning.requests.size());
 
-        http.perform(post(path))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.images[0].covers[0]").value("DETAIL"))
-                .andExpect(jsonPath("$.omissions[?(@.type == 'SELLING_POINT')]").isEmpty())
-                .andExpect(jsonPath("$.omissions.length()").value(2));
-        assertTrue(reasoning.requests.get(5).contains("DETAIL、SELLING_POINT、FUNCTION、DIMENSION、SCENE"));
+        PlanEditorState before = plans.editor(importId, SKU);
+        ImagePlan revised = image("组合图", List.of(new PlanCopy("sku-name", "Новый заголовок")));
+        PlanEditRequest edit = new PlanEditRequest(before.revision(), revised);
+        String imagePath = path + "/images/" + before.plan().images().getFirst().imageId();
+        String body = mapper.writeValueAsString(edit);
+        http.perform(put(path + "/images/missing").contentType("application/json").content(body))
+                .andExpect(status().isNotFound());
+        http.perform(put(imagePath).contentType("application/json").content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.modelOriginal.images[0].type").value("MAIN"));
+        http.perform(put(imagePath).contentType("application/json").content(body)).andExpect(status().isConflict());
+        http.perform(get(path)).andExpect(jsonPath("$.images[0].copy[0].text").value("Новый заголовок"));
+        PlanEditorState edited = plans.editor(importId, SKU);
+        PlanEditRequest broken = new PlanEditRequest(edited.revision(),
+                image("细节", List.of(new PlanCopy("foreign-quantity", "123"))));
+        http.perform(put(imagePath).contentType("application/json").content(mapper.writeValueAsBytes(broken)))
+                .andExpect(status().isBadRequest());
+        http.perform(delete(imagePath).param("revision", before.revision())).andExpect(status().isConflict());
+        http.perform(delete(imagePath).param("revision", edited.revision())).andExpect(status().isOk());
+        assertEquals(before.plan(), plans.read(importId, SKU));
+        assertEquals(5, reasoning.requests.size());
+    }
 
-        http.perform(post(path))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.images.length()").value(1))
-                .andExpect(jsonPath("$.omissions.length()").value(5))
-                .andExpect(jsonPath("$.omissions[0].reason").value(containsString("模型未提供省略理由")));
-        assertEquals(8, reasoning.requests.size());
+    /**
+     * 从历史双图计划验证逐卡修改、恢复及其他图的成图复用。
+     *
+     * @param runs 隔离的历史记录目录
+     * @throws IOException 读写历史样例失败
+     */
+    @Test
+    void editsLegacyPlanAndRestoresIndividualImages(@TempDir Path runs) throws IOException {
+        ImportStore imports = new ImportStore(runs.toString());
+        UUID importId = imports.save(Files.readAllBytes(Path.of("../samples/input/1071583053634.json")));
+        SkuAssetService assets = new SkuAssetService(imports, new ProductImportService(mapper), new SkuImageDownloader(), mapper);
+        ImagePlanStore store = new ImagePlanStore(imports, assets, mapper);
+        ProductImagePlan legacy = mapper.readValue(Path.of("../samples/planning/1071583053634-6121371301263.plan.json")
+                .toFile(), ProductImagePlan.class);
+        Path key = assets.assetDirectory(importId, legacy.skuId()).getFileName();
+        Path file = imports.directory(importId).resolve("planning").resolve(key).resolve("plan.json");
+        Files.createDirectories(file.getParent());
+        mapper.writeValue(file.toFile(), legacy);
+        ProductPlanningService service = new ProductPlanningService(null, assets, null, null, validator, store, mapper);
+        PlanEditorState state = store.editor(importId, legacy.skuId());
+        assertEquals(legacy, state.plan());
+
+        ImagePlan first = legacy.images().getFirst();
+        ImagePlan second = legacy.images().get(1);
+        ImagePlan changedFirst = changeObjective(first, "新版第一张");
+        ImagePlan changedSecond = changeObjective(second, "新版第二张");
+        ImageRenderStore renders = new ImageRenderStore(imports, assets, mapper);
+        ProductGenerationService generation = new ProductGenerationService(store, renders, assets, null,
+                null, null, null, null);
+        String skuId = legacy.skuId();
+        Path secondDirectory = renders.directory(importId, skuId, renders.version(legacy), second.imageId())
+                .resolve("model-final");
+        renders.save(secondDirectory, new StoredImageRender(RenderStatus.COMPLETE, null, null, null,
+                null, null, 0, null));
+        Path originalOutput = secondDirectory.resolve("output.png");
+        Files.write(originalOutput, new byte[]{1});
+
+        PlanEditorState firstEdit = service.edit(importId, skuId, first.imageId(),
+                new PlanEditRequest(state.revision(), changedFirst));
+        assertEquals(second, firstEdit.plan().images().get(1));
+        assertEquals(legacy.omissions(), firstEdit.plan().omissions());
+        assertEquals(originalOutput, generation.artifact(importId, skuId, renders.version(firstEdit.plan()),
+                second.imageId(), false));
+
+        PlanEditorState both = service.edit(importId, skuId, second.imageId(),
+                new PlanEditRequest(firstEdit.revision(), changedSecond));
+        assertEquals(firstEdit.plan().images().getFirst(), both.plan().images().getFirst());
+        assertEquals(RenderStatus.NOT_STARTED, generation.read(importId, skuId).images().get(1).status());
+        assertEquals(legacy, both.modelOriginal());
+
+        PlanEditorState partial = service.restore(importId, skuId, first.imageId(), both.revision());
+        assertEquals(first, partial.plan().images().getFirst());
+        assertEquals(both.plan().images().get(1), partial.plan().images().get(1));
+        assertEquals(legacy, service.restore(importId, skuId, second.imageId(), partial.revision()).plan());
+        assertEquals(originalOutput, generation.artifact(importId, skuId, renders.version(legacy),
+                second.imageId(), false));
+        assertEquals(legacy, new ImagePlanStore(imports, assets, mapper).read(importId, legacy.skuId()));
+    }
+
+    /**
+     * 模拟编辑器只修改一张图的表达目标。
+     *
+     * @param source 原始单图
+     * @param objective 用户填写的表达目标
+     * @return 带有原图编号的编辑草稿
+     */
+    private ImagePlan changeObjective(ImagePlan source, String objective) {
+        return new ImagePlan(source.imageId(), source.type(), objective, source.composition(), source.sourceMode(),
+                source.materialId(), source.copy(), source.textPlacement(), source.covers());
     }
 
     /**
@@ -227,147 +305,31 @@ class ProductPlanningTest {
                 """;
         StubReasoning reasoning = new StubReasoning(List.of(response));
         PlanningModelClient client = new PlanningModelClient(reasoning, mapper);
-        PlanDraft plan = validator.validate(client.draft("{}", null), Map.of(), Set.of("sku"), SKU);
+        PlanDraft plan = validator.validate(client.draft("{}", null), Map.of(), Set.of("sku"));
         assertEquals("主视觉", plan.images().getFirst().type());
-        assertEquals(List.of("MAIN", "DETAIL"), plan.images().getFirst().covers());
-        assertEquals(List.of(new OmittedImageType("SCENE", "缺少场景依据")), plan.omissions());
+        assertEquals(List.of("MAIN", "细节图", "DETAIL", "DIMENSION"), plan.images().getFirst().covers());
+        assertTrue(plan.omissions().contains(new OmittedImageType("SCENE", "缺少场景依据")));
         assertEquals(1, reasoning.requests.size());
     }
 
-    /**
-     * 验证仅已确认的本体尺寸可转成俄语标注，并过滤包装或冲突事实。
-     */
+    /** 实采魔方的重量、约数及共用图观察均可引用，保留模型写法和商品归属。 */
     @Test
-    void formatsOnlyConfirmedBodyDimensions() {
-        ProductFact height = new ProductFact("product-dimensions", "本体高度", "19.5", "cm", SKU,
-                "商品本体", FactStatus.CONFIRMED, List.of(new FactEvidence("sku", "19.5 cm", "杯底至杯口")), null);
-        ProductFact packaging = new ProductFact("product-dimensions", "包装高度", "22", "cm", SKU,
-                "包装", FactStatus.CONFIRMED, List.of(new FactEvidence("description", "包装高 22 cm", null)), null);
-        ProductFact conflict = new ProductFact("coating", "涂层", "玻璃", null, null,
-                "商品本体", FactStatus.CONFLICTING, List.of(new FactEvidence("description", "玻璃或树脂", null)), null);
-        ProductFact material = new ProductFact("product-material", "材质", "高硼硅玻璃", null, null,
-                "商品本体", FactStatus.CONFIRMED, List.of(new FactEvidence("description", "材质: 高硼硅玻璃", null)), null);
-        ProductFact skuName = new ProductFact("sku-name", "规格名称", "花环杯", null, SKU, "规格",
-                FactStatus.CONFIRMED, List.of(new FactEvidence("skuList[0].name", "花环杯", null)), null);
-        ProductFact use = new ProductFact("product-use", "适用用途", "酒类", null, null, "页面商品属性",
-                FactStatus.CONFIRMED, List.of(new FactEvidence("description", "适用对象: 酒类", null)), null);
-        Map<String, ProductFact> validFacts = validator.eligibleFacts(
-                List.of(height, conflict, skuName, material, use), SKU, Set.of("sku")
-        );
-        assertFalse(validFacts.containsKey(conflict.id()));
-        PlanDraft proposal = mapper.readValue(draft(MAIN + "," + DIMENSION, true), PlanDraft.class);
-        PlanDraft verified = validator.validate(proposal, validFacts, Set.of("sku"), SKU);
-        assertEquals("19,5 см", verified.images().get(1).copy().getFirst().text());
-        ImagePlan combined = image("席间比例与造型", List.of(new PlanCopy(height.id(), "Высота — 19,5 см")));
-        PlanDraft creative = validator.validate(new PlanDraft(List.of(combined), null), validFacts, Set.of("sku"), SKU);
-        assertEquals("Высота — 19,5 см", creative.images().getFirst().copy().getFirst().text());
-        assertEquals(List.of("DIMENSION"), creative.images().getFirst().covers());
-        ImagePlan invented = image("席间比例与造型", List.of(new PlanCopy(height.id(), "Высота — 29 см")));
-        assertThrows(IllegalArgumentException.class,
-                () -> validator.validate(new PlanDraft(List.of(invented), null), validFacts, Set.of("sku"), SKU));
-
-        Map<String, ProductFact> packagingFacts = validator.eligibleFacts(
-                List.of(packaging, skuName, material, use), SKU, Set.of("sku")
-        );
-        assertThrows(IllegalArgumentException.class, () -> validator.validate(proposal, packagingFacts, Set.of("sku"), SKU));
-    }
-
-    /** 保留各部件的原图标注，屏蔽其他规格、包装、冲突与读数没有明示的尺寸。 */
-    @Test
-    void usesDistinctMeasurementsExplicitlyLabeledForTheSelectedSku() {
-        ProductFact nominal = new ProductFact("product-dimensions", "本体规格长度", "21", "cm", SKU, "商品本体",
-                FactStatus.CONFIRMED, List.of(new FactEvidence("skuList[0].name", "示例21cm", null)), null);
-        ProductFact width = new ProductFact("vision-width", "手柄宽度", "6", "cm", SKU, "手柄", FactStatus.OBSERVED,
-                List.of(new FactEvidence("sku", "手柄宽6cm", "手柄外缘的水平尺寸线")), null);
-        ProductFact tip = new ProductFact("vision-tip", "钳嘴长度", "9", "cm", SKU, "钳嘴", FactStatus.OBSERVED,
-                List.of(new FactEvidence("detailImages-1", "钳嘴长9cm", "从钳尖至钳嘴根部")), null);
-        ProductFact conflict = new ProductFact("vision-width-conflict", "手柄宽度", "5.6", "cm", SKU, "手柄", FactStatus.OBSERVED,
-                List.of(new FactEvidence("detailImages-1", "手柄宽5.6cm", "水平尺寸线")), null);
-        ProductFact other = new ProductFact("vision-other", "钳嘴长度", "8", "cm", OTHER_SKU, "钳嘴", FactStatus.OBSERVED,
-                List.of(new FactEvidence("detailImages-1", "钳嘴长8cm", "其他款的卡片")), null);
-        ProductFact packageSize = new ProductFact("vision-box", "包装宽度", "12", "cm", SKU, "外盒", FactStatus.OBSERVED,
-                List.of(new FactEvidence("sku", "包装宽12cm", "包装盒的尺寸线")), null);
-        ProductFact inferred = new ProductFact("vision-guessed", "钳嘴宽度", "2", "cm", SKU, "钳嘴", FactStatus.OBSERVED,
-                List.of(new FactEvidence("sku", "按握柄比例估算", "钳尖左侧")), null);
-        Map<String, ProductFact> facts = new LinkedHashMap<>();
-        for (ProductFact fact : List.of(nominal, width, tip, other, packageSize, inferred)) {
-            facts.put(fact.id(), fact);
-        }
-        assertEquals(Map.of(nominal.id(), "21 см", width.id(), "6 см", tip.id(), "9 см"), validator.dimensionLabels(facts, SKU));
-        ImagePlan size = image("DIMENSION", List.of(new PlanCopy(nominal.id(), ""), new PlanCopy(width.id(), "Ширина рукоятки — 6 см"),
-                new PlanCopy(tip.id(), "Длина губок — 9 см")));
-        assertEquals(List.of("21 см", "Ширина рукоятки — 6 см", "Длина губок — 9 см"),
-                validator.validate(new PlanDraft(List.of(size), null), facts, Set.of("sku"), SKU).images().getFirst().copy()
-                        .stream().map(PlanCopy::text).toList());
-        facts.put(conflict.id(), conflict);
-        assertEquals(Map.of(nominal.id(), "21 см", tip.id(), "9 см"), validator.dimensionLabels(facts, SKU));
-        assertThrows(IllegalArgumentException.class, () -> validator.validate(new PlanDraft(List.of(size), null), facts, Set.of("sku"), SKU));
-    }
-
-    /** 已知尺寸可自动规范标点与单位，只有完全一致的纯标注才自动修正事实引用。 */
-    @Test
-    void normalizesKnownSizesWhileRejectingUnsupportedClaims() {
-        ProductFact size = new ProductFact("product-dimensions", "本体尺寸", "30×25.5", "cm", SKU,
-                "商品本体", FactStatus.CONFIRMED, List.of(new FactEvidence("description", "尺寸：30×25.5 cm", null)), null);
-        Map<String, ProductFact> facts = planningFacts();
-        facts.put(size.id(), size);
-        assertEquals(Map.of(size.id(), "30 × 25,5 см"), validator.dimensionLabels(facts, SKU));
-
-        ImagePlan labels = image("DIMENSION", List.of(new PlanCopy(size.id(), "Размер — 30х25.5cm"),
-                new PlanCopy("sku-name", "30x25.5cm")));
-        PlanDraft accepted = validator.validate(new PlanDraft(List.of(labels), null), facts, Set.of("sku"), SKU);
-        assertEquals(List.of(new PlanCopy(size.id(), "Размер — 30 × 25,5 см"), new PlanCopy(size.id(), "30 × 25,5 см")),
-                accepted.images().getFirst().copy());
-        ImagePlan detail = image("DETAIL", List.of(new PlanCopy("sku-name", "30x25.5cm")));
-        assertEquals(new PlanCopy(size.id(), "30 × 25,5 см"),
-                validator.validate(new PlanDraft(List.of(detail), null), facts, Set.of("sku"), SKU)
-                        .images().getFirst().copy().getFirst());
-
-        ImagePlan incorrect = image("DIMENSION", List.of(new PlanCopy(size.id(), "Размер — 30x28cm")));
-        IllegalArgumentException wrongSize = assertThrows(IllegalArgumentException.class,
-                () -> validator.validate(new PlanDraft(List.of(incorrect), null), facts, Set.of("sku"), SKU));
-        assertTrue(wrongSize.getMessage().contains("30 × 25,5 см"));
-        ImagePlan wrongSubject = image("DIMENSION", List.of(new PlanCopy("sku-name", "Длина ручки 30x25.5cm")));
-        IllegalArgumentException wrongSource = assertThrows(IllegalArgumentException.class,
-                () -> validator.validate(new PlanDraft(List.of(wrongSubject), null), facts, Set.of("sku"), SKU));
-        assertTrue(wrongSource.getMessage().contains("第 1 条文案"));
-        assertTrue(wrongSource.getMessage().contains("须引用 product-dimensions"));
-
-        ImagePlan extra = image("DIMENSION", List.of(new PlanCopy(size.id(), "Размер — 30x25.5cm, 40 мл")));
-        assertThrows(IllegalArgumentException.class, () -> validator.validate(new PlanDraft(List.of(extra), null), facts, Set.of("sku"), SKU));
-        facts.remove(size.id());
-        ImagePlan unverified = image("DIMENSION", List.of(new PlanCopy("sku-name", "30x25.5cm")));
-        assertThrows(IllegalArgumentException.class,
-                () -> validator.validate(new PlanDraft(List.of(unverified), null), facts, Set.of("sku"), SKU));
-    }
-
-    /** 接受事实给出的牌号和件数，同时拒绝无依据的牌号、用途混用及把图片件数当成套装规格。 */
-    @Test
-    void acceptsOnlyParametersSupportedByTheCaptionFact() {
-        Map<String, ProductFact> facts = planningFacts();
-        ProductFact steel = new ProductFact("product-material", "页面材质", "420不锈钢", null, null, "页面商品属性",
-                FactStatus.CONFIRMED, List.of(new FactEvidence("description", "材质：420不锈钢", null)), null);
-        ProductFact bundle = new ProductFact("bundle-count", "套装件数", "2", "件", SKU, "套装", FactStatus.CONFIRMED,
-                List.of(new FactEvidence("skuList[0].name", "2件套", null)), null);
-        ProductFact shown = picturedFact("shown", "画面数量", "3把钳子");
-        ProductFact appearance = picturedFact("appearance", "外观", "表面无斑点");
-        for (ProductFact fact : List.of(steel, bundle, shown, appearance)) {
-            facts.put(fact.id(), fact);
-        }
-        List<PlanCopy> supported = List.of(new PlanCopy(steel.id(), "Нержавеющая сталь марки 420"),
-                new PlanCopy(bundle.id(), "Комплект — 2 шт."), new PlanCopy(appearance.id(), "Поверхность без пятен"));
-        ImagePlan detail = image("DETAIL", supported);
-        assertEquals(supported, validator.validate(new PlanDraft(List.of(detail), null), facts, Set.of("sku"), SKU)
-                .images().getFirst().copy());
-
-        List<PlanCopy> unsupported = List.of(new PlanCopy(steel.id(), "Сталь 440"), new PlanCopy(steel.id(), "Сталь 420 см"),
-                new PlanCopy(steel.id(), "Сталь 420, 3 шт."), new PlanCopy("sku-name", "Сталь 420"),
-                new PlanCopy(bundle.id(), "Комплект — 3 шт."), new PlanCopy(shown.id(), "В комплекте 3 шт."));
-        for (PlanCopy caption : unsupported) {
-            ImagePlan invalid = image("DETAIL", List.of(caption));
-            assertThrows(IllegalArgumentException.class,
-                    () -> validator.validate(new PlanDraft(List.of(invalid), null), facts, Set.of("sku"), SKU));
-        }
+    void passesSourcedParametersAndSharedObservationsWithoutRewritingCopy() {
+        ProductFact size = picturedFact("vision-sku-5", "合拢长宽高", "约 4x4x4 cm");
+        ProductFact weight = picturedFact("vision-sku-3", "重量", "210克");
+        ProductFact shared = new ProductFact("vision-detail-1", "表面", "蓝色", null, null, "蓝色方块",
+                FactStatus.OBSERVED, List.of(new FactEvidence("detailImages-0", "蓝色表面", "中心")), null);
+        ProductFact unavailable = new ProductFact("absent", "纹样", "红色", null, null, "其他图",
+                FactStatus.OBSERVED, List.of(new FactEvidence("images-5", "红色纹样", "中心")), null);
+        Set<String> materials = Set.of("sku", "detailImages-0");
+        Map<String, ProductFact> facts = validator.eligibleFacts(List.of(size, weight, shared, unavailable), SKU, materials);
+        assertFalse(facts.containsKey("absent"));
+        List<PlanCopy> copy = List.of(new PlanCopy(size.id(), "Около 4 × 4 × 4 см"),
+                new PlanCopy(weight.id(), "Масса — 210 г"), new PlanCopy(shared.id(), ""));
+        ImagePlan design = image("规格与质感", copy);
+        PlanDraft plan = validator.validate(new PlanDraft(List.of(design), List.of()), facts, materials);
+        assertEquals(copy, plan.images().getFirst().copy());
+        assertTrue(plan.omissions().isEmpty());
     }
 
     /** 自定义图型可以自由安排构图、文案条数和所需功能，证据仍须来自当前 SKU。 */
@@ -383,14 +345,14 @@ class ProductPlanningTest {
         }
         ImagePlan multiple = image("操作分区图", functions);
         ImagePlan photo = image("摄影特写", List.of());
-        PlanDraft checked = validator.validate(new PlanDraft(List.of(multiple, photo), null), ownFacts, Set.of("sku"), SKU);
+        PlanDraft checked = validator.validate(new PlanDraft(List.of(multiple, photo), null), ownFacts, Set.of("sku"));
         assertEquals("操作分区图", checked.images().getFirst().type());
         assertEquals(multiple.composition(), checked.images().getFirst().composition());
         assertEquals(5, checked.images().getFirst().copy().size());
         assertTrue(checked.images().getLast().copy().isEmpty());
         assertTrue(checked.omissions().isEmpty());
         ImagePlan selectedActions = image("操作分区图", functions.subList(0, 2));
-        assertEquals(2, validator.validate(new PlanDraft(List.of(selectedActions), null), ownFacts, Set.of("sku"), SKU)
+        assertEquals(2, validator.validate(new PlanDraft(List.of(selectedActions), null), ownFacts, Set.of("sku"))
                 .images().getFirst().copy().size());
     }
 
@@ -402,7 +364,7 @@ class ProductPlanningTest {
         PlanCopy decoration = new PlanCopy("wreath", "");
         PlanCopy material = new PlanCopy("product-material", "Боросиликатное стекло");
         ImagePlan selling = image("SELLING_POINT", List.of(material, decoration));
-        assertEquals(selling.copy(), validator.validate(new PlanDraft(List.of(selling), List.of()), facts, Set.of("sku"), SKU)
+        assertEquals(selling.copy(), validator.validate(new PlanDraft(List.of(selling), List.of()), facts, Set.of("sku"))
                 .images().getFirst().copy());
     }
 

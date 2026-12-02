@@ -174,7 +174,7 @@ public class ProductAnalysisService {
         for (ProductFact fact : saved.facts()) {
             ProductFact current = refreshed.get(fact.id());
             if (current == null || preservesReviewedDimension(fact, current)) {
-                refreshed.put(fact.id(), SkuVisualEvidence.qualify(fact, skuId, sku.name()));
+                refreshed.put(fact.id(), SkuVisualEvidence.qualify(fact, skuId));
             }
         }
         return new ProductAnalysis(saved.offerId(), skuId, sku.name(), saved.reasoningModel(), saved.analyzedAssetIds(),
@@ -257,7 +257,7 @@ public class ProductAnalysisService {
                     "vision-" + finding.assetId() + "-" + index, observation.attribute(), observation.value(), observation.unit(),
                     skuImage ? sku.skuId() : null, observation.subject(), FactStatus.OBSERVED, List.of(evidence), null
             );
-            facts.add(SkuVisualEvidence.qualify(fact, sku.skuId(), sku.name()));
+            facts.add(fact);
         }
     }
 

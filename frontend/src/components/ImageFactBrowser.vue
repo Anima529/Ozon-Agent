@@ -69,8 +69,8 @@ async function selectImage(nextPosition) {
           <span v-if="group.reused === true" class="origin reused">复用结果</span>
           <span v-else-if="group.reused === false" class="origin fresh">本轮识别</span>
           <span v-if="group.referenceOnlyCount" class="observation-count"
-            title="这些观察描述图中的对象，尚无依据把它们用于当前规格的套图。">
-            {{ group.referenceOnlyCount === group.observations.length ? '仅供参考' : '部分观察仅供参考' }}
+            title="规划模型会结合选定规格和原图判断这些页面观察是否适用。">
+            {{ group.referenceOnlyCount === group.observations.length ? '商品共用图' : '含共用图观察' }}
           </span>
         </header>
         <dl class="image-observations">
@@ -78,7 +78,7 @@ async function selectImage(nextPosition) {
             <dt>
               {{ fact.attribute }}
               <span class="fact-status" :data-status="fact.status">{{ statusLabels[fact.status] }}</span>
-              <span v-if="referenceOnly && group.referenceOnlyCount !== group.observations.length">仅供参考</span>
+              <span v-if="referenceOnly && group.referenceOnlyCount !== group.observations.length">共用图观察</span>
             </dt>
             <dd>
               <p v-if="fact.value">{{ fact.value }} {{ fact.unit }}</p>

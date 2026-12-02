@@ -67,7 +67,7 @@ public class ImageRenderStore {
      * @param bytes 已序列化的 JSON 内容
      * @return 小写十六进制的 SHA-256 摘要
      */
-    private String digest(byte[] bytes) {
+    static String digest(byte[] bytes) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
         } catch (NoSuchAlgorithmException impossible) {
@@ -154,7 +154,8 @@ public class ImageRenderStore {
      * @throws IOException 无法保存计划
      */
     public void snapshot(Path directory, ProductImagePlan plan) throws IOException {
-        Path target = directory.getParent().resolve("plan.json");
+        Path skuDirectory = directory.getParent().getParent();
+        Path target = skuDirectory.resolve(version(plan)).resolve("plan.json");
         if (!Files.isRegularFile(target)) {
             write(target, mapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(plan));
         }

@@ -64,6 +64,10 @@ public class SkuTextFacts {
         addMaterial(description, facts);
         facts.add(SkuDimensions.extract(skuName, description, skuId, skuEvidence));
         addUseFacts(source, description, skuName, skuId, skuEvidence, facts);
+        if (!description.isBlank()) {
+            facts.add(new ProductFact("page-description", "页面属性原文", "1688 商品页属性", null, null, "商品页面",
+                    FactStatus.CONFIRMED, List.of(new FactEvidence("description", description, null)), null));
+        }
         return facts;
     }
 

@@ -2,11 +2,7 @@ package com.ozonagent.generation;
 
 import com.ozonagent.analysis.model.FactEvidence;
 import com.ozonagent.analysis.model.FactStatus;
-import com.ozonagent.analysis.model.ProductAnalysis;
 import com.ozonagent.analysis.model.ProductFact;
-import com.ozonagent.analysis.service.ProductAnalysisService;
-import com.ozonagent.analysis.service.SkuTextFacts;
-import com.ozonagent.analysis.service.SourceImageReview;
 import com.ozonagent.generation.model.ImageProviderReply;
 import com.ozonagent.generation.model.ImageProviderReply.LookupOutcome;
 import com.ozonagent.generation.model.ImageCrop;
@@ -47,7 +43,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -109,9 +104,8 @@ class ProductGenerationTest {
         renders.save(legacySizeDirectory, new StoredImageRender(RenderStatus.BASE_READY, null, null, null, null, null, 0, null));
         Path imageDirectory = renders.directory(importId, sku, version, main.imageId()).resolve("model-final");
         FakeGateway gateway = new FakeGateway(imageDirectory, renders, modelPng);
-        ProductAnalysisService analysis = new ProductAnalysisService(imports, parser, assets, bundles, new SkuTextFacts(), null, mapper);
         ImageGenerationPrompt prompts = new ImageGenerationPrompt();
-        ProductGenerationService service = new ProductGenerationService(plans, renders, assets, bundles, analysis, gateway, renderer, prompts, null);
+        ProductGenerationService service = new ProductGenerationService(plans, renders, assets, bundles, gateway, renderer, prompts, null);
         assertEquals(RenderStatus.NOT_STARTED, service.query(importId, sku, version, main.imageId()).status());
         assertEquals(0, gateway.submissions);
         assertThrows(ResponseStatusException.class, () -> service.advance(importId, sku, version, size.imageId(), true));
@@ -137,23 +131,6 @@ class ProductGenerationTest {
         ImageLayout redesign = new ImageLayout(null, null, null, true);
         assertThrows(ResponseStatusException.class, () -> service.applyLayout(importId, sku, version, main.imageId(), redesign));
 
-        // 旧计划保存后新增的水印观察，必须挡住原图排版和首次付费提交。
-        ProductFact watermark = new ProductFact("watermark", "平台水印", "右下角店铺名", null, sku, "规格图", FactStatus.MISSING,
-                List.of(new FactEvidence("sku", "可见店铺水印", "右下角")), null);
-        ProductFact clean = new ProductFact("clean", "图片水印", "未见水印", null, sku, "商品图", FactStatus.MISSING,
-                List.of(new FactEvidence("images-0", "无水印", "整张图")), null);
-        ProductAnalysis reviewed = new ProductAnalysis("offer", sku, "方形坐垫", "vision", List.of("sku", "images-0"),
-                2, 0, 1, null, List.of(), List.of(watermark, clean));
-        assertEquals(Set.of("sku"), SourceImageReview.watermarkedMaterials(reviewed));
-        Path facts = imports.directory(importId).resolve("analysis").resolve(skuKey).resolve("facts.json");
-        Files.createDirectories(facts.getParent());
-        mapper.writeValue(facts.toFile(), reviewed);
-        assertThrows(ResponseStatusException.class, () -> service.advance(importId, sku, version, main.imageId(), false));
-        assertThrows(ResponseStatusException.class, () -> service.applyLayout(importId, sku, version, size.imageId(), redesign));
-        assertEquals(0, gateway.submissions);
-        mapper.writeValue(facts.toFile(), new ProductAnalysis("offer", sku, "方形坐垫", "vision", List.of("images-0"),
-                1, 0, 1, null, List.of(), List.of(clean)));
-
         assertEquals(RenderStatus.WAITING, service.advance(importId, sku, version, main.imageId(), false).status());
         assertNotNull(renders.read(imageDirectory).idempotencyKey());
         assertEquals(RenderStatus.WAITING, service.query(importId, sku, version, main.imageId()).status());
@@ -162,7 +139,7 @@ class ProductGenerationTest {
 
         StoredImageRender waiting = renders.read(imageDirectory);
         renders.save(imageDirectory, waiting.update(RenderStatus.WAITING, null, null, 0, waiting.message()));
-        ProductGenerationService restarted = new ProductGenerationService(plans, renders, assets, bundles, analysis, gateway, renderer, prompts, null);
+        ProductGenerationService restarted = new ProductGenerationService(plans, renders, assets, bundles, gateway, renderer, prompts, null);
         assertEquals(RenderStatus.COMPLETE, restarted.query(importId, sku, version, main.imageId()).status());
         assertEquals(RenderStatus.COMPLETE, restarted.advance(importId, sku, version, main.imageId(), false).status());
         assertEquals(1, gateway.submissions);
@@ -178,7 +155,7 @@ class ProductGenerationTest {
 
         Path sizeModelDirectory = legacySizeDirectory.resolve("model-final");
         FakeGateway invalidRatio = new FakeGateway(sizeModelDirectory, renders, fixture);
-        ProductGenerationService upgrade = new ProductGenerationService(plans, renders, assets, bundles, analysis,
+        ProductGenerationService upgrade = new ProductGenerationService(plans, renders, assets, bundles,
                 invalidRatio, renderer, prompts, null);
         assertEquals(RenderStatus.WAITING, upgrade.advance(importId, sku, version, size.imageId(), true).status());
         assertTrue(renders.read(sizeModelDirectory).prompt().contains("30 × 30 см"));
@@ -195,7 +172,7 @@ class ProductGenerationTest {
         UUID revisionId = UUID.randomUUID();
         Path revisionDirectory = renders.revisionDirectory(legacySizeDirectory, revisionId);
         FakeGateway revisedGateway = new FakeGateway(revisionDirectory, renders, modelPng);
-        ProductGenerationService revised = new ProductGenerationService(plans, renders, assets, bundles, analysis,
+        ProductGenerationService revised = new ProductGenerationService(plans, renders, assets, bundles,
                 revisedGateway, renderer, prompts, null);
         String originalAttempt = revised.read(importId, sku).images().get(1).attemptId();
         ImageRenderView running = revised.regenerate(importId, sku, version, size.imageId(), originalAttempt, revisionId);
@@ -210,7 +187,7 @@ class ProductGenerationTest {
 
         StoredImageRender revisionWaiting = renders.read(revisionDirectory);
         renders.save(revisionDirectory, revisionWaiting.update(RenderStatus.WAITING, null, null, 0, revisionWaiting.message()));
-        ProductGenerationService reloaded = new ProductGenerationService(plans, renders, assets, bundles, analysis,
+        ProductGenerationService reloaded = new ProductGenerationService(plans, renders, assets, bundles,
                 revisedGateway, renderer, prompts, null);
         ImageRenderView done = reloaded.query(importId, sku, version, size.imageId());
         assertEquals(RenderStatus.COMPLETE, done.status());
@@ -254,7 +231,7 @@ class ProductGenerationTest {
         gateway.firstKey = "original-key";
         gateway.lookupReply = new ImageProviderReply(RenderStatus.WAITING, null, null, "query-request", 10,
                 "找不到原操作", LookupOutcome.NOT_FOUND);
-        ProductGenerationService generation = new ProductGenerationService(plans, renders, assets, null, null,
+        ProductGenerationService generation = new ProductGenerationService(plans, renders, assets, null,
                 gateway, renderer, new ImageGenerationPrompt(), null);
         renders.save(directory, new StoredImageRender(RenderStatus.WAITING, gateway.firstKey, "test-image-model", "提示词",
                 null, "submit-request", 0, null));
@@ -304,7 +281,7 @@ class ProductGenerationTest {
         String sizePrompt = prompts.render("鹰嘴21cm彩钛蓝路亚钳", size, List.of(nominal));
         assertTrue(sizePrompt.contains("兼顾这些表达目标：DIMENSION"));
         assertTrue(sizePrompt.contains("21 см"));
-        assertTrue(sizePrompt.contains("来源未指明量取端点"));
+        assertTrue(sizePrompt.contains("证据标明量取的两端"));
 
         ProductFact cutting = new ProductFact("cut", "功能", "剪鱼线", null, "selected", "钳口", FactStatus.OBSERVED,
                 List.of(new FactEvidence("sku", "剪鱼线", "右侧剪线示意图")), null);

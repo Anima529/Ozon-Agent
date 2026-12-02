@@ -61,7 +61,7 @@ class ImageSetExportServiceTest {
         ImagePlanStore plans = new ImagePlanStore(imports, assets, mapper);
         ImageRenderStore renders = new ImageRenderStore(imports, assets, mapper);
         ImageQualityService quality = new ImageQualityService(new NervGateReasoningClient("", "", ""), renders, mapper);
-        ProductGenerationService generation = new ProductGenerationService(plans, renders, assets, null, null, null, null, null, quality);
+        ProductGenerationService generation = new ProductGenerationService(plans, renders, assets, null, null, null, null, quality);
         ImageSetExportService exports = new ImageSetExportService(plans, renders, generation, quality, mapper);
         ImagePlan main = new ImagePlan("image-1", "MAIN", "展示商品全貌", "居中", PlanSourceMode.REFERENCE_GENERATION, "sku", List.of());
         ImagePlan detail = new ImagePlan("image-2", "纹理特写", "展示织纹", "近摄", PlanSourceMode.REFERENCE_GENERATION, "sku", List.of());

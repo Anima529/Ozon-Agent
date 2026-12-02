@@ -1,8 +1,5 @@
 package com.ozonagent.generation.service;
 
-import com.ozonagent.analysis.model.ProductAnalysis;
-import com.ozonagent.analysis.service.ProductAnalysisService;
-import com.ozonagent.analysis.service.SourceImageReview;
 import com.ozonagent.generation.model.GenerationView;
 import com.ozonagent.generation.model.ImageLayout;
 import com.ozonagent.generation.model.ImageProviderReply;
@@ -11,6 +8,7 @@ import com.ozonagent.generation.model.ImageRenderView;
 import com.ozonagent.generation.model.ImageRevision;
 import com.ozonagent.generation.model.RenderStatus;
 import com.ozonagent.generation.model.StoredImageRender;
+import com.ozonagent.planning.dto.PlanEditorState;
 import com.ozonagent.planning.model.ImagePlan;
 import com.ozonagent.planning.model.PlanSourceMode;
 import com.ozonagent.planning.model.ProductImagePlan;
@@ -66,7 +64,6 @@ public class ProductGenerationService {
     private final ImageRenderStore renders;
     private final SkuAssetService assets;
     private final SkuMaterialBundleService bundles;
-    private final ProductAnalysisService analysis;
     private final ImageGenerationGateway gateway;
     private final ProductImageRenderer renderer;
     private final ImageGenerationPrompt prompts;
@@ -79,20 +76,18 @@ public class ProductGenerationService {
      * @param renders 持久化单图进度和产物
      * @param assets 规格原图服务
      * @param bundles 当前规格的素材清单
-     * @param analysis 已保存的视觉证据，用于检查旧计划中的源图
      * @param gateway NervGate 单图客户端
      * @param renderer 图片编解码和历史排版
      * @param prompts 整图生成的提示词模板
      * @param quality 成图质检及审核记录服务
      */
     public ProductGenerationService(ImagePlanStore plans, ImageRenderStore renders, SkuAssetService assets,
-                                    SkuMaterialBundleService bundles, ProductAnalysisService analysis, ImageGenerationGateway gateway,
+                                    SkuMaterialBundleService bundles, ImageGenerationGateway gateway,
                                     ProductImageRenderer renderer, ImageGenerationPrompt prompts, ImageQualityService quality) {
         this.plans = plans;
         this.renders = renders;
         this.assets = assets;
         this.bundles = bundles;
-        this.analysis = analysis;
         this.gateway = gateway;
         this.renderer = renderer;
         this.prompts = prompts;
@@ -108,11 +103,13 @@ public class ProductGenerationService {
      * @throws IOException 计划或进度文件无法读取
      */
     public GenerationView read(UUID importId, String skuId) throws IOException {
-        ProductImagePlan plan = plans.read(importId, skuId);
+        PlanEditorState state = plans.editor(importId, skuId);
+        ProductImagePlan plan = state.plan();
         String version = renders.version(plan);
         List<ImageRenderView> views = new ArrayList<>();
         for (ImagePlan image : plan.images()) {
-            Path directory = renders.directory(importId, skuId, version, image.imageId());
+            String imageVersion = state.imageVersions().getOrDefault(image.imageId(), version);
+            Path directory = renders.directory(importId, skuId, imageVersion, image.imageId());
             views.add(readImageView(directory, image.imageId()));
         }
         return new GenerationView(version, List.copyOf(views));
@@ -180,9 +177,11 @@ public class ProductGenerationService {
      */
     private ImageRenderView advance(UUID importId, String skuId, String version, String imageId,
                                     boolean replaceLegacy, boolean queryOnly, RegenerationCommand regeneration) throws IOException {
-        ProductImagePlan plan = requireVersion(importId, skuId, version);
+        PlanEditorState edition = requireVersion(importId, skuId, version);
+        ProductImagePlan plan = edition.plan();
         ImagePlan image = requireImage(plan, imageId);
-        Path directory = renders.directory(importId, skuId, version, imageId);
+        String imageVersion = edition.imageVersions().getOrDefault(imageId, version);
+        Path directory = renders.directory(importId, skuId, imageVersion, imageId);
         Files.createDirectories(directory);
         try (FileChannel channel = FileChannel.open(directory.resolve("operation.lock"),
                 StandardOpenOption.CREATE, StandardOpenOption.WRITE); FileLock lock = channel.tryLock()) {
@@ -230,9 +229,11 @@ public class ProductGenerationService {
      */
     public Path artifact(UUID importId, String skuId, String version, String imageId, boolean reference,
                          String artifactRevision) throws IOException {
-        ProductImagePlan plan = requireVersion(importId, skuId, version);
+        PlanEditorState edition = requireVersion(importId, skuId, version);
+        ProductImagePlan plan = edition.plan();
         requireImage(plan, imageId);
-        Path directory = renders.directory(importId, skuId, version, imageId);
+        String imageVersion = edition.imageVersions().getOrDefault(imageId, version);
+        Path directory = renders.directory(importId, skuId, imageVersion, imageId);
         if (artifactRevision == null) {
             ImageRenderView current = readImageView(directory, imageId);
             artifactRevision = current.artifactRevision();
@@ -263,7 +264,8 @@ public class ProductGenerationService {
      */
     public ImageReviewReport review(UUID importId, String skuId, String version, String imageId, String artifactRevision,
                                     boolean retry) throws IOException {
-        ProductImagePlan plan = requireVersion(importId, skuId, version);
+        PlanEditorState edition = requireVersion(importId, skuId, version);
+        ProductImagePlan plan = edition.plan();
         ImagePlan image = requireImage(plan, imageId);
         Path output = artifact(importId, skuId, version, imageId, false, artifactRevision);
         SkuMaterialBundle bundle = bundles.read(importId, skuId);
@@ -308,7 +310,8 @@ public class ProductGenerationService {
      */
     public ImageRenderView applyLayout(UUID importId, String skuId, String version, String imageId, ImageLayout layout)
             throws IOException {
-        ProductImagePlan plan = requireVersion(importId, skuId, version);
+        PlanEditorState edition = requireVersion(importId, skuId, version);
+        ProductImagePlan plan = edition.plan();
         ImagePlan image = requireImage(plan, imageId);
         boolean redesign = layout != null && Boolean.TRUE.equals(layout.redesign());
         boolean hasGeometry = layout != null && (layout.crop() != null || layout.focus() != null
@@ -319,7 +322,8 @@ public class ProductGenerationService {
         if (image.sourceMode() != PlanSourceMode.ORIGINAL_LAYOUT && (!redesign || hasGeometry)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "裁切、功能标注和测量线用于原图排版的计划图。");
         }
-        Path directory = renders.directory(importId, skuId, version, imageId);
+        String imageVersion = edition.imageVersions().getOrDefault(imageId, version);
+        Path directory = renders.directory(importId, skuId, imageVersion, imageId);
         Files.createDirectories(directory);
         try (FileChannel channel = FileChannel.open(directory.resolve("operation.lock"),
                 StandardOpenOption.CREATE, StandardOpenOption.WRITE); FileLock lock = channel.tryLock()) {
@@ -360,9 +364,6 @@ public class ProductGenerationService {
                 && (!existingBase || old == null || old.status() != RenderStatus.COMPLETE)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "生成图需要已有成图和底图才能重新排版。");
         }
-        if (image.sourceMode() == PlanSourceMode.ORIGINAL_LAYOUT) {
-            requireCleanSource(importId, skuId, image.materialId());
-        }
         if (Boolean.TRUE.equals(layout.redesign()) && old != null && old.layout() != null
                 && layout.crop() == null && layout.focus() == null
                 && (layout.measurements() == null || layout.measurements().isEmpty())) {
@@ -399,12 +400,13 @@ public class ProductGenerationService {
      * @return 与版本匹配的计划
      * @throws IOException 计划无法读取
      */
-    private ProductImagePlan requireVersion(UUID importId, String skuId, String version) throws IOException {
-        ProductImagePlan plan = plans.read(importId, skuId);
+    private PlanEditorState requireVersion(UUID importId, String skuId, String version) throws IOException {
+        PlanEditorState state = plans.editor(importId, skuId);
+        ProductImagePlan plan = state.plan();
         if (!skuId.equals(plan.skuId()) || !renders.version(plan).equals(version)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "套图计划已变更，请重新载入后继续。");
         }
-        return plan;
+        return state;
     }
 
     /**
@@ -445,7 +447,7 @@ public class ProductGenerationService {
             }
             StoredImageRender legacy = renders.read(directory);
             if (legacy != null && !replaceLegacy) {
-                resumeLegacy(importId, skuId, image, directory, legacy, queryOnly);
+                resumeLegacy(image, directory, legacy, queryOnly);
                 return readImageView(directory, image.imageId());
             }
             if (queryOnly) {
@@ -455,7 +457,6 @@ public class ProductGenerationService {
                     && legacy.status() != RenderStatus.NEEDS_REVIEW) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "请先查询或完成历史操作。");
             }
-            requireCleanSource(importId, skuId, image.materialId());
             current = start(importId, skuId, plan, image, directory, null, List.of());
         }
         if (current.status() == RenderStatus.BASE_READY) {
@@ -489,7 +490,6 @@ public class ProductGenerationService {
         if (!current.canRegenerate()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "该图片当前不可重新生成，请先处理原操作。");
         }
-        requireCleanSource(importId, skuId, image.materialId());
         ImageRevision revision = new ImageRevision(command.revisionId(), current.artifactRevision());
         List<String> corrections = new ArrayList<>();
         if (current.review() != null && current.review().status() == ImageReviewStatus.NEEDS_CHANGES) {
@@ -507,8 +507,6 @@ public class ProductGenerationService {
     /**
      * 恢复旧版底图操作，并完成原有排版。已经完成的历史成图直接返回。
      *
-     * @param importId 导入记录
-     * @param skuId 当前 SKU
      * @param image 对应单图计划
      * @param directory 历史记录所在目录
      * @param state 历史状态
@@ -516,13 +514,10 @@ public class ProductGenerationService {
      * @return 更新后的历史状态
      * @throws IOException 历史状态、底图或成图无法读写
      */
-    private StoredImageRender resumeLegacy(UUID importId, String skuId, ImagePlan image, Path directory,
+    private StoredImageRender resumeLegacy(ImagePlan image, Path directory,
                                           StoredImageRender state, boolean queryOnly) throws IOException {
         state = recoverImage(directory, state, BASE, queryOnly);
         if (state.status() == RenderStatus.BASE_READY) {
-            if (image.sourceMode() == PlanSourceMode.ORIGINAL_LAYOUT) {
-                requireCleanSource(importId, skuId, image.materialId());
-            }
             state = layout(image, directory, state);
         }
         return state;
@@ -554,29 +549,6 @@ public class ProductGenerationService {
             return acceptReply(directory, state, reply, imageFile);
         }
         return state;
-    }
-
-    /**
-     * 在使用源图前检查已保存的水印线索。旧计划缺少视觉报告时由人工核对。
-     *
-     * @param importId 导入记录
-     * @param skuId 当前 SKU
-     * @param materialId 计划引用的素材 ID
-     * @throws IOException 已有商品报告无法读取
-     */
-    private void requireCleanSource(UUID importId, String skuId, String materialId) throws IOException {
-        ProductAnalysis report;
-        try {
-            report = analysis.read(importId, skuId);
-        } catch (ResponseStatusException missingReport) {
-            if (missingReport.getStatusCode() != HttpStatus.NOT_FOUND) {
-                throw missingReport;
-            }
-            return;
-        }
-        if (SourceImageReview.watermarkedMaterials(report).contains(materialId)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "素材 " + materialId + " 存在水印线索，请更换干净的同款图。");
-        }
     }
 
     /**

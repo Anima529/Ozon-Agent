@@ -1,7 +1,8 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { requestImagePlan } from '../api/planning.js'
+import { requestImagePlan, updateImagePlan } from '../api/planning.js'
 import SkuGeneration from './SkuGeneration.vue'
+import PlanEditor from './PlanEditor.vue'
 
 const props = defineProps({
   stage: {
@@ -23,6 +24,9 @@ defineEmits(['plan'])
 const pending = ref(null)
 const error = ref('')
 const generationKey = ref(0)
+const editingId = ref(null)
+const actionImageId = ref(null)
+const originals = computed(indexOriginalImages)
 const factsById = computed(indexReferencedFacts)
 const imageTypeLabels = new Map(Object.entries({
   MAIN: '主图',
@@ -47,6 +51,44 @@ function indexReferencedFacts() {
 }
 
 /**
+ * 按图片编号找到模型原文，用于显示单图修改标记与恢复入口。
+ * @returns {Map<string, object>} 本轮模型生成的图卡
+ */
+function indexOriginalImages() {
+  const originals = new Map()
+  for (const image of result.value?.modelOriginal?.images ?? []) {
+    originals.set(image.imageId, image)
+  }
+  return originals
+}
+
+/**
+ * 判断当前图卡是否已有人工修改，历史版本中手动新增的图片也显示修改标记。
+ * @param {object} image 已保存的单图计划
+ * @returns {boolean} 此图内容有修改时为真
+ */
+function isModified(image) {
+  return Boolean(result.value?.modelOriginal)
+    && JSON.stringify(image) !== JSON.stringify(originals.value.get(image.imageId))
+}
+
+/** 关闭当前图卡表单并清除已有提示。 */
+function finishEditing() {
+  editingId.value = null
+  actionImageId.value = null
+  error.value = ''
+}
+
+/**
+ * 打开所选卡片的编辑器，其他卡片继续展示已保存的内容。
+ * @param {string} imageId 当前图卡编号
+ */
+function openEditor(imageId) {
+  finishEditing()
+  editingId.value = imageId
+}
+
+/**
  * 读取或生成当前规格计划。生成失败时保留上次成功结果。
  *
  * @param {'read'|'create'} action 本次执行的操作
@@ -59,6 +101,31 @@ async function loadPlan(action) {
   error.value = ''
   try {
     result.value = await requestImagePlan(props.importId, props.skuId, action)
+    finishEditing()
+    generationKey.value += 1
+  } catch (failure) {
+    error.value = failure.message
+  } finally {
+    pending.value = null
+  }
+}
+
+/**
+ * 发布人工编辑或恢复模型原稿。成功后让成图区读取对应版本，失败时保留输入。
+ *
+ * @param {string} imageId 当前图卡编号
+ * @param {object|null} draft 编辑后的单图草稿，恢复原稿时为空
+ */
+async function publishEdit(imageId, draft) {
+  if (pending.value) {
+    return
+  }
+  actionImageId.value = imageId
+  pending.value = 'edit'
+  error.value = ''
+  try {
+    result.value = await updateImagePlan(result.value, imageId, draft)
+    finishEditing()
     generationKey.value += 1
   } catch (failure) {
     error.value = failure.message
@@ -106,13 +173,17 @@ onMounted(restorePlan)
   <section v-show="stage === 'plan'" class="planning work-panel">
     <h3>套图规划</h3>
     <p>准备 SKU 素材包并提取商品事实后，即可规划每张图的俄语文案和素材。</p>
-    <button type="button" :disabled="Boolean(pending)" @click="loadPlan('create')">
+    <button type="button" :disabled="Boolean(pending || editingId)" @click="loadPlan('create')">
       {{ result ? '重新生成套图计划' : '生成套图计划' }}
     </button>
-    <p v-if="pending" role="status">
-      {{ pending === 'create' ? '正在生成并核对套图计划…' : '正在读取套图计划…' }}
+    <p v-if="pending && !actionImageId" role="status">
+      <template v-if="pending === 'create'">正在生成套图计划…</template>
+      <template v-else>正在读取套图计划…</template>
     </p>
-    <p v-if="error" role="alert">{{ error }}</p>
+    <p v-if="error && !actionImageId" role="alert">
+      {{ error }}
+      <button type="button" :disabled="Boolean(pending)" @click="loadPlan('read')">重新载入已保存计划</button>
+    </p>
     <template v-if="result">
       <p>{{ result.plan.reasoningModel }} · 已规划 {{ result.plan.images.length }} 张</p>
       <div class="plan-grid">
@@ -121,36 +192,51 @@ onMounted(restorePlan)
             <span aria-hidden="true">{{ String(index + 1).padStart(2, '0') }}</span>
             <h4>{{ imageTypeLabels.get(image.type) ?? image.type }}</h4>
           </div>
-          <p v-if="image.covers?.length">
-            同时覆盖 {{ coverageLabels(image.covers) }}
+          <div v-if="editingId !== image.imageId" class="plan-actions">
+            <span v-if="isModified(image)" class="edit-status">已手动修改</span>
+            <button type="button" :disabled="Boolean(pending || editingId)" @click="openEditor(image.imageId)">编辑</button>
+            <button v-if="isModified(image) && originals.has(image.imageId)" type="button"
+              :disabled="Boolean(pending || editingId)" @click="publishEdit(image.imageId, null)">恢复模型原文</button>
+          </div>
+          <p v-if="actionImageId === image.imageId && pending === 'edit'" role="status">正在保存这张图的规划…</p>
+          <p v-if="actionImageId === image.imageId && error" role="alert">
+            {{ error }}
+            <button type="button" :disabled="Boolean(pending)" @click="loadPlan('read')">重新载入已保存计划</button>
           </p>
-          <p>{{ image.objective }}</p>
-          <p>{{ image.composition }}</p>
-          <p>
-            <a :href="materialUrl(image.materialId)" target="_blank" rel="noreferrer">
-              {{ image.materialId === 'sku' ? '查看规格原图' : '查看素材 ' + image.materialId }}
-            </a>
-          </p>
-          <ul class="captions">
-            <li v-for="(caption, index) in image.copy" :key="index">
-              <strong v-if="caption.text" lang="ru">{{ caption.text }}</strong>
-              <details v-if="factsById.has(caption.factId)">
-                <summary>
-                  来源 · {{ factsById.get(caption.factId).attribute }}
-                  <span v-if="factsById.get(caption.factId).status === 'OBSERVED'"> · 模型识别</span>
-                </summary>
-                <ul>
-                  <li v-for="(source, sourceIndex) in factsById.get(caption.factId).evidence" :key="sourceIndex">
-                    <a v-if="source.position" :href="materialUrl(source.reference)" target="_blank" rel="noreferrer">
-                      {{ source.reference }} · {{ source.position }}
-                    </a>
-                    <code v-else>{{ source.reference }}</code>
-                    <span> · {{ source.excerpt }}</span>
-                  </li>
-                </ul>
-              </details>
-            </li>
-          </ul>
+          <PlanEditor v-if="editingId === image.imageId" :image="image" :state="result" :busy="Boolean(pending)"
+            @save="publishEdit(image.imageId, $event)" @cancel="finishEditing" />
+          <template v-else>
+            <p v-if="image.covers?.length">
+              同时覆盖 {{ coverageLabels(image.covers) }}
+            </p>
+            <p>{{ image.objective }}</p>
+            <p>{{ image.composition }}</p>
+            <p>
+              <a :href="materialUrl(image.materialId)" target="_blank" rel="noreferrer">
+                {{ image.materialId === 'sku' ? '查看规格原图' : '查看素材 ' + image.materialId }}
+              </a>
+            </p>
+            <ul class="captions">
+              <li v-for="(caption, index) in image.copy" :key="index">
+                <strong v-if="caption.text" lang="ru">{{ caption.text }}</strong>
+                <details v-if="factsById.has(caption.factId)">
+                  <summary>
+                    来源 · {{ factsById.get(caption.factId).attribute }}
+                    <span v-if="factsById.get(caption.factId).status === 'OBSERVED'"> · 模型识别</span>
+                  </summary>
+                  <ul>
+                    <li v-for="(source, sourceIndex) in factsById.get(caption.factId).evidence" :key="sourceIndex">
+                      <a v-if="source.position" :href="materialUrl(source.reference)" target="_blank" rel="noreferrer">
+                        {{ source.reference }} · {{ source.position }}
+                      </a>
+                      <code v-else>{{ source.reference }}</code>
+                      <span> · {{ source.excerpt }}</span>
+                    </li>
+                  </ul>
+                </details>
+              </li>
+            </ul>
+          </template>
         </article>
       </div>
       <section v-if="result.plan.omissions.length" class="omissions">
@@ -184,6 +270,14 @@ onMounted(restorePlan)
   border: 1px solid #d1dbdc;
   border-radius: 0.5rem;
   overflow-wrap: anywhere;
+}
+
+.plan-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-block: .65rem;
 }
 
 .planned-image h4 {
