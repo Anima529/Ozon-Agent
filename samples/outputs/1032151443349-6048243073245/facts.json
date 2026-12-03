@@ -1,0 +1,1421 @@
+{
+  "offerId": "1032151443349",
+  "skuId": "6048243073245",
+  "skuName": "蓝色鲨鱼收纳袋",
+  "reasoningModel": "gpt-6.2-sol",
+  "analyzedAssetIds": [
+    "sku",
+    "detailImages-0",
+    "detailImages-1",
+    "detailImages-2",
+    "detailImages-3",
+    "detailImages-4",
+    "detailImages-5",
+    "detailImages-6",
+    "detailImages-7",
+    "detailImages-8",
+    "detailImages-9",
+    "detailImages-10",
+    "images-0",
+    "images-1",
+    "images-2",
+    "images-3",
+    "images-4"
+  ],
+  "totalVisionImageCount": 17,
+  "omittedImageCount": 0,
+  "visionBatchCount": 0,
+  "reusedVisionBatchCount": null,
+  "reusedVisionAssetIds": [
+    "sku",
+    "detailImages-0",
+    "detailImages-1",
+    "detailImages-2",
+    "detailImages-3",
+    "detailImages-4",
+    "detailImages-5",
+    "detailImages-6",
+    "detailImages-7",
+    "detailImages-8",
+    "detailImages-9",
+    "detailImages-10",
+    "images-0",
+    "images-1",
+    "images-2",
+    "images-3",
+    "images-4"
+  ],
+  "facts": [
+    {
+      "id": "sku-name",
+      "attribute": "规格名称",
+      "value": "蓝色鲨鱼收纳袋",
+      "unit": null,
+      "skuId": "6048243073245",
+      "subject": "规格",
+      "status": "CONFIRMED",
+      "evidence": [
+        {
+          "reference": "skuList[3].name",
+          "excerpt": "蓝色鲨鱼收纳袋",
+          "position": null
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "product-material",
+      "attribute": "页面材质",
+      "value": "涤纶（聚酯纤维）",
+      "unit": null,
+      "skuId": null,
+      "subject": "页面商品属性",
+      "status": "CONFIRMED",
+      "evidence": [
+        {
+          "reference": "description",
+          "excerpt": "材质: 涤纶（聚酯纤维）",
+          "position": null
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "product-dimensions",
+      "attribute": "本体尺寸",
+      "value": null,
+      "unit": null,
+      "skuId": "6048243073245",
+      "subject": "商品本体",
+      "status": "MISSING",
+      "evidence": [],
+      "reason": "需核实选定 SKU 对应的商品本体尺寸。"
+    },
+    {
+      "id": "product-category",
+      "attribute": "产品类别",
+      "value": "悬挂式衣物收纳包",
+      "unit": null,
+      "skuId": null,
+      "subject": "页面商品属性",
+      "status": "CONFIRMED",
+      "evidence": [
+        {
+          "reference": "description",
+          "excerpt": "产品类别: 悬挂式衣物收纳包",
+          "position": null
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "product-function",
+      "attribute": "功能",
+      "value": "可折叠",
+      "unit": null,
+      "skuId": null,
+      "subject": "页面商品属性",
+      "status": "CONFIRMED",
+      "evidence": [
+        {
+          "reference": "description",
+          "excerpt": "功能: 可折叠",
+          "position": null
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "product-scene",
+      "attribute": "适用场景",
+      "value": "浴室",
+      "unit": null,
+      "skuId": null,
+      "subject": "页面商品属性",
+      "status": "CONFIRMED",
+      "evidence": [
+        {
+          "reference": "description",
+          "excerpt": "适用场景: 浴室",
+          "position": null
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "product-title",
+      "attribute": "商品名称",
+      "value": "卡通浴室收纳袋挂袋洗澡玩具宝宝戏水玩具收纳袋内衣内裤收纳网兜",
+      "unit": null,
+      "skuId": null,
+      "subject": "商品标题",
+      "status": "CONFIRMED",
+      "evidence": [
+        {
+          "reference": "productName",
+          "excerpt": "卡通浴室收纳袋挂袋洗澡玩具宝宝戏水玩具收纳袋内衣内裤收纳网兜",
+          "position": null
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "page-description",
+      "attribute": "页面属性原文",
+      "value": "1688 商品页属性",
+      "unit": null,
+      "skuId": null,
+      "subject": "商品页面",
+      "status": "CONFIRMED",
+      "evidence": [
+        {
+          "reference": "description",
+          "excerpt": "材质: 涤纶（聚酯纤维）\n功能: 可折叠\n品牌: other\n产品类别: 悬挂式衣物收纳包\n是否进口: 否\n型号: 无\n形状: 立方体式\n适用场景: 浴室\n收纳场景: 旅行收纳,卧室收纳,卫浴收纳\n适用范围: 文胸,杂物,衣物,脏衣,其他\n风格: 卡通萌趣\n颜色: 黄色鸭子收纳袋,白色鸭子收纳袋,绿色恐龙收纳袋,蓝色企鹅收纳袋,灰色鲨鱼收纳袋,蓝色鲨鱼收纳袋,粉色小马收纳袋,红色螃蟹收纳袋,黄色蜜蜂收纳袋,绿色青蛙收纳袋,彩虹收纳袋,卡通小熊收纳袋\n产地: 广东\n箱装数量: 无\n产品上市时间: 无\n价格段: 5-10元\n贸易属性: 内贸\n专利: 否\n货号: 1\n是否跨境出口专供货源: 否\n版权: 无",
+          "position": null
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-sku-1",
+      "attribute": "颜色与造型",
+      "value": "深浅蓝配色的鲨鱼造型",
+      "unit": null,
+      "skuId": "6048243073245",
+      "subject": "收纳袋本体",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "sku",
+          "excerpt": "浅蓝色脸部搭配深蓝包边，顶部有凸出的大眼睛和背鳍，张开的嘴里有白牙和红舌，底部有叉形尾鳍",
+          "position": "袋体上半部、外缘及底端"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-sku-2",
+      "attribute": "袋体结构",
+      "value": "前置蓝色网兜，顶部开口",
+      "unit": null,
+      "skuId": "6048243073245",
+      "subject": "蓝色收纳袋的网兜",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "sku",
+          "excerpt": "蓝色网面由深蓝色包边围合，横向袋口位于嘴部图案下方",
+          "position": "袋体正面中下部"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-sku-3",
+      "attribute": "安装方式",
+      "value": "双吸盘壁挂",
+      "unit": null,
+      "skuId": "6048243073245",
+      "subject": "蓝色收纳袋",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "sku",
+          "excerpt": "两侧深蓝色侧鳍附近各露出一个贴在墙面上的白色圆形吸盘",
+          "position": "袋体左上侧和右上侧"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-sku-4",
+      "attribute": "收纳展示",
+      "value": "空网兜展示",
+      "unit": null,
+      "skuId": "6048243073245",
+      "subject": "蓝色收纳袋的网兜",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "sku",
+          "excerpt": "透过蓝色网面可见浅色墙面，兜内未见物品",
+          "position": "袋体正面中下部"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-0-1",
+      "attribute": "造型",
+      "value": "绿色卡通恐龙",
+      "unit": null,
+      "skuId": null,
+      "subject": "绿色恐龙挂袋",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-0",
+          "excerpt": "绿色大眼笑脸露出白色尖牙，左侧可见橙色背刺，左下方伸出尾巴",
+          "position": "挂袋上半部及左缘"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-0-2",
+      "attribute": "袋体结构",
+      "value": "浅绿色网兜，深绿色包边",
+      "unit": null,
+      "skuId": null,
+      "subject": "绿色恐龙挂袋",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-0",
+          "excerpt": "脸部下方有横向袋口，下半部为可透视的网面",
+          "position": "挂袋正面下半部"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-0-3",
+      "attribute": "悬挂结构",
+      "value": "挂环搭在圆形吸盘挂钩上",
+      "unit": null,
+      "skuId": null,
+      "subject": "绿色恐龙挂袋",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-0",
+          "excerpt": "右上角绿色挂环连接墙面上的白色圆形吸盘挂钩",
+          "position": "挂袋右上角"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-0-4",
+      "attribute": "标示用途",
+      "value": "沐浴场景收纳宝宝玩具",
+      "unit": null,
+      "skuId": null,
+      "subject": "绿色恐龙挂袋",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-0",
+          "excerpt": "沐浴卡通挂袋；宝宝的玩具收纳袋",
+          "position": "画面顶部主标题及左上方黄色文字条"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-0-5",
+      "attribute": "收纳展示",
+      "value": "网兜内装有多件玩具",
+      "unit": null,
+      "skuId": null,
+      "subject": "绿色恐龙挂袋的网兜",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-0",
+          "excerpt": "透过网面可见黄色小鸭、蓝色动物造型玩具和人偶等",
+          "position": "挂袋下半部网兜内"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-1-1",
+      "attribute": "造型",
+      "value": "蓝色卡通企鹅",
+      "unit": null,
+      "skuId": null,
+      "subject": "蓝色企鹅挂袋",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-1",
+          "excerpt": "蓝色圆身配白色脸部、大眼睛、橙色嘴和粉色脸颊，两侧有蓝色翅膀，底部露出橙黄色脚",
+          "position": "画面中央的挂袋上半部、两侧及底部"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-1-2",
+      "attribute": "袋体结构",
+      "value": "蓝色细网兜，顶部横向开口",
+      "unit": null,
+      "skuId": null,
+      "subject": "蓝色企鹅挂袋",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-1",
+          "excerpt": "细网覆盖正面下半部，网兜上缘横跨脸部下方",
+          "position": "挂袋正面中下部"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-1-3",
+      "attribute": "悬挂结构",
+      "value": "两侧设蓝色挂环，左侧可见透明圆形吸盘",
+      "unit": null,
+      "skuId": null,
+      "subject": "蓝色企鹅挂袋",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-1",
+          "excerpt": "头部左右各伸出一个蓝色挂环，左侧挂环后方可见透明圆形吸盘",
+          "position": "挂袋左上角和右上角"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-1-4",
+      "attribute": "收纳展示",
+      "value": "袋口搭放毛巾，网兜内放置瓶装用品",
+      "unit": null,
+      "skuId": null,
+      "subject": "蓝色企鹅挂袋的网兜",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-1",
+          "excerpt": "白紫横条纹毛巾搭在袋口左侧，网兜底部斜放多件瓶装用品",
+          "position": "袋口左侧及网兜底部"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-2-1",
+      "attribute": "造型",
+      "value": "绿色卡通青蛙",
+      "unit": null,
+      "skuId": null,
+      "subject": "绿色青蛙挂袋",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-2",
+          "excerpt": "绿色主体印有大眼睛、深绿斑点、粉色圆脸颊和弧形笑嘴，两侧伸出橙黄色蹼状装饰",
+          "position": "挂袋上半部及左右侧缘"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-2-2",
+      "attribute": "袋体结构",
+      "value": "绿色透视网兜",
+      "unit": null,
+      "skuId": null,
+      "subject": "绿色青蛙挂袋",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-2",
+          "excerpt": "笑脸下方有弧形袋口，绿色网面覆盖主体下半部",
+          "position": "挂袋正面中下部"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-2-3",
+      "attribute": "悬挂结构",
+      "value": "两侧挂环连接白色圆形吸盘挂钩",
+      "unit": null,
+      "skuId": null,
+      "subject": "绿色青蛙挂袋",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-2",
+          "excerpt": "挂袋顶部左右两侧的绿色挂环分别搭在墙面的圆形吸盘挂钩上",
+          "position": "挂袋左上方和右上方的绿色墙面"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-2-4",
+      "attribute": "标示用途",
+      "value": "浴室收纳",
+      "unit": null,
+      "skuId": null,
+      "subject": "绿色青蛙挂袋",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-2",
+          "excerpt": "浴室收纳挂袋",
+          "position": "画面底部左侧绿色文字条"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-2-5",
+      "attribute": "标示功能",
+      "value": "沥水",
+      "unit": null,
+      "skuId": null,
+      "subject": "绿色青蛙挂袋",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-2",
+          "excerpt": "沥水",
+          "position": "画面底部橙色文字条左侧"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-2-6",
+      "attribute": "收纳展示",
+      "value": "网兜内放有袋装和盒装用品",
+      "unit": null,
+      "skuId": null,
+      "subject": "绿色青蛙挂袋的网兜",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-2",
+          "excerpt": "透过网面可见一件较大的扁平袋装用品和两件较小的长方形盒装用品",
+          "position": "网兜中部及底部"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-3-1",
+      "attribute": "颜色与造型",
+      "value": "灰色鲨鱼造型",
+      "unit": null,
+      "skuId": null,
+      "subject": "收纳袋本体",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-3",
+          "excerpt": "顶部有背鳍，两侧有鳍，上方印有黑色圆眼和露出白色尖牙的笑脸",
+          "position": "袋体上半部及左右外缘"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-3-2",
+      "attribute": "袋体结构",
+      "value": "前置大网兜，顶部开口",
+      "unit": null,
+      "skuId": null,
+      "subject": "灰色收纳袋的网兜",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-3",
+          "excerpt": "灰色网面覆盖袋体正面的大部分区域，袋口有横向包边",
+          "position": "袋体正面中下部"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-3-3",
+      "attribute": "安装方式",
+      "value": "双吸盘壁挂",
+      "unit": null,
+      "skuId": null,
+      "subject": "灰色收纳袋",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-3",
+          "excerpt": "两侧挂带分别连接贴在墙面上的透明圆形吸盘",
+          "position": "袋体左上方和右上方"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-3-4",
+      "attribute": "收纳展示",
+      "value": "网兜内放有多件玩具",
+      "unit": null,
+      "skuId": null,
+      "subject": "灰色网兜内的玩具",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-3",
+          "excerpt": "透过网面可见猴子玩偶、浅蓝色长耳玩具及其他彩色物件",
+          "position": "网兜中央及底部"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-4-1",
+      "attribute": "颜色与造型",
+      "value": "黄色小鸡造型",
+      "unit": null,
+      "skuId": null,
+      "subject": "收纳袋本体",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-4",
+          "excerpt": "顶部有橙色鸡冠，两侧有黄色翅状凸片，正面有闭眼、粉色圆脸颊和橙色圆嘴图案",
+          "position": "袋体上半部及左右外缘"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-4-2",
+      "attribute": "袋体结构",
+      "value": "前置黄色网兜，顶部开口",
+      "unit": null,
+      "skuId": null,
+      "subject": "黄色收纳袋的网兜",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-4",
+          "excerpt": "黄色网面位于脸部图案下方，袋口有横向黄色包边",
+          "position": "袋体正面中下部"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-4-3",
+      "attribute": "安装方式",
+      "value": "双吸盘壁挂",
+      "unit": null,
+      "skuId": null,
+      "subject": "黄色收纳袋",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-4",
+          "excerpt": "黄色挂带分别连接贴在瓷砖墙面上的两个圆形吸盘",
+          "position": "袋体左上方和右上方"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-4-4",
+      "attribute": "收纳展示",
+      "value": "网兜内放有多件彩色玩具",
+      "unit": null,
+      "skuId": null,
+      "subject": "黄色网兜内的玩具",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-4",
+          "excerpt": "网面后可见多件黄、绿、橙和浅蓝色玩具",
+          "position": "网兜内部"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-5-1",
+      "attribute": "颜色与造型",
+      "value": "白色眨眼卡通小鸟造型",
+      "unit": null,
+      "skuId": null,
+      "subject": "收纳袋本体",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-5",
+          "excerpt": "白色袋体两侧有翅状凸片，脸部有黄色嘴部、橙红色圆脸颊和一睁一闭的眼睛",
+          "position": "袋体上半部及左右外缘"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-5-2",
+      "attribute": "袋体结构",
+      "value": "前置白色网兜，顶部开口",
+      "unit": null,
+      "skuId": null,
+      "subject": "白色收纳袋的网兜",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-5",
+          "excerpt": "白色网面覆盖正面中下部，袋口有横向白色包边",
+          "position": "袋体正面中下部"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-5-3",
+      "attribute": "安装方式",
+      "value": "双吸盘壁挂",
+      "unit": null,
+      "skuId": null,
+      "subject": "白色收纳袋",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-5",
+          "excerpt": "白色挂带分别连接贴在瓷砖墙面上的两个圆形吸盘",
+          "position": "袋体左上方和右上方"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-5-4",
+      "attribute": "收纳展示",
+      "value": "网兜内放有多件玩具",
+      "unit": null,
+      "skuId": null,
+      "subject": "白色网兜内的玩具",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-5",
+          "excerpt": "微笑云朵彩虹玩具上部露出袋口，网面后可见白色环形玩具、黄色花形玩具等",
+          "position": "网兜开口及内部"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-6-1",
+      "attribute": "造型",
+      "value": "红色卡通螃蟹",
+      "unit": null,
+      "skuId": null,
+      "subject": "螃蟹造型网袋",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-6",
+          "excerpt": "红色椭圆形主体，上方有两只白底黑色弧形眼睛，左右各伸出一只红色蟹钳",
+          "position": "画面中央及主体左上、右上"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-6-2",
+      "attribute": "袋体结构",
+      "value": "白色细网袋面，红色包边",
+      "unit": null,
+      "skuId": null,
+      "subject": "螃蟹造型网袋",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-6",
+          "excerpt": "白色菱形细网覆盖主体下半部，网面上缘横向延伸，外缘有红色包边",
+          "position": "主体正面中下部"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-6-3",
+      "attribute": "侧边装饰",
+      "value": "左右各有橙、绿、蓝三片圆头装饰",
+      "unit": null,
+      "skuId": null,
+      "subject": "螃蟹造型网袋",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-6",
+          "excerpt": "两侧的圆头片均从上到下依次为橙色、亮绿色、蓝色",
+          "position": "主体左右两侧蟹钳下方"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-7-1",
+      "attribute": "颜色与造型",
+      "value": "深浅蓝配色的鲨鱼造型",
+      "unit": null,
+      "skuId": null,
+      "subject": "收纳袋本体",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-7",
+          "excerpt": "浅蓝色脸部搭配深蓝包边，顶部有凸出的大眼睛和背鳍，张开的嘴里有白牙和红舌，底部有叉形尾鳍",
+          "position": "袋体上半部、外缘及底端"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-7-2",
+      "attribute": "袋体结构",
+      "value": "前置蓝色网兜，顶部开口",
+      "unit": null,
+      "skuId": null,
+      "subject": "蓝色收纳袋的网兜",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-7",
+          "excerpt": "蓝色网面由深蓝色包边围合，横向袋口位于嘴部图案下方",
+          "position": "袋体正面中下部"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-7-3",
+      "attribute": "安装方式",
+      "value": "双吸盘壁挂",
+      "unit": null,
+      "skuId": null,
+      "subject": "蓝色收纳袋",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-7",
+          "excerpt": "两侧深蓝色侧鳍附近各露出一个贴在墙面上的白色圆形吸盘",
+          "position": "袋体左上侧和右上侧"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-7-4",
+      "attribute": "收纳展示",
+      "value": "空网兜展示",
+      "unit": null,
+      "skuId": null,
+      "subject": "蓝色收纳袋的网兜",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-7",
+          "excerpt": "透过蓝色网面可见浅色墙面，兜内未见物品",
+          "position": "袋体正面中下部"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-8-1",
+      "attribute": "造型",
+      "value": "粉色独角兽",
+      "unit": null,
+      "skuId": null,
+      "subject": "独角兽收纳网兜",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-8",
+          "excerpt": "粉色脸部印有闭眼睫毛、心形腮红和彩色刘海",
+          "position": "网兜上半部"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-8-2",
+      "attribute": "头部装饰",
+      "value": "银色闪面尖角，左右耳分别为粉色和蓝色",
+      "unit": null,
+      "skuId": null,
+      "subject": "独角兽收纳网兜",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-8",
+          "excerpt": "中间有银色三角形尖角，两侧各有一只闪面尖耳",
+          "position": "网兜顶部"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-8-3",
+      "attribute": "网兜结构",
+      "value": "白色细网、粉色包边、圆角底部",
+      "unit": null,
+      "skuId": null,
+      "subject": "独角兽收纳网兜",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-8",
+          "excerpt": "脸部下沿有一条横向粉边，下方为大面积白色网面",
+          "position": "网兜中下部"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-8-4",
+      "attribute": "侧边装饰",
+      "value": "彩色卷尾",
+      "unit": null,
+      "skuId": null,
+      "subject": "独角兽收纳网兜",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-8",
+          "excerpt": "黄、粉、蓝、紫色的卷曲尾饰从侧边伸出",
+          "position": "网兜右下侧"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-8-5",
+      "attribute": "悬挂结构",
+      "value": "两侧粉色挂环分别挂在白色圆形吸盘挂件上",
+      "unit": null,
+      "skuId": null,
+      "subject": "独角兽收纳网兜及图中挂件",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-8",
+          "excerpt": "左右各可见一个白色圆盘，粉色挂环套在圆盘中央的凸钮上",
+          "position": "网兜左上侧和右上侧"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-9-1",
+      "attribute": "造型",
+      "value": "黄色蜜蜂",
+      "unit": null,
+      "skuId": null,
+      "subject": "蜜蜂收纳网兜",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-9",
+          "excerpt": "黄色脸部有大眼、笑嘴和粉色腮红，顶部伸出两根黑色圆头触角",
+          "position": "网兜顶部及上半部"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-9-2",
+      "attribute": "网兜结构",
+      "value": "黄色细网、黄色包边，网面有两道深色横条",
+      "unit": null,
+      "skuId": null,
+      "subject": "蜜蜂收纳网兜",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-9",
+          "excerpt": "脸部下方的黄色网面横跨两道宽条纹，下缘为圆角",
+          "position": "网兜中下部"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-9-3",
+      "attribute": "侧边装饰",
+      "value": "蓝色翅膀，左右各有上下两片",
+      "unit": null,
+      "skuId": null,
+      "subject": "蜜蜂收纳网兜",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-9",
+          "excerpt": "两侧均有一大一小的蓝色翼片伸出",
+          "position": "网兜中段左右两侧"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-9-4",
+      "attribute": "悬挂结构",
+      "value": "两侧黄色挂环分别挂在白色圆形吸盘挂件上",
+      "unit": null,
+      "skuId": null,
+      "subject": "蜜蜂收纳网兜及图中挂件",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-9",
+          "excerpt": "左右各可见一个白色圆盘，黄色挂环套在圆盘中央的凸钮上",
+          "position": "网兜左上侧和右上侧"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-10-1",
+      "attribute": "造型",
+      "value": "彩虹图案带星芒",
+      "unit": null,
+      "skuId": null,
+      "subject": "彩虹收纳网兜",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-10",
+          "excerpt": "拱形图案由外向内可见红、橙、黄、绿、蓝、紫色弧带，并点缀白色星芒",
+          "position": "网兜上半部"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-10-2",
+      "attribute": "两端装饰",
+      "value": "两朵浅色云朵",
+      "unit": null,
+      "skuId": null,
+      "subject": "彩虹收纳网兜",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-10",
+          "excerpt": "彩虹左右两端各覆盖一片浅色云朵装饰",
+          "position": "彩虹底部左右两端"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-10-3",
+      "attribute": "网兜结构",
+      "value": "白色细网、黄色包边、圆角底部",
+      "unit": null,
+      "skuId": null,
+      "subject": "彩虹收纳网兜",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-10",
+          "excerpt": "彩虹下沿有一条横向黄边，下方为大面积白色网面",
+          "position": "网兜中下部"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-10-4",
+      "attribute": "悬挂结构",
+      "value": "两侧黄色挂环分别挂在白色圆形吸盘挂件上",
+      "unit": null,
+      "skuId": null,
+      "subject": "彩虹收纳网兜及图中挂件",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-10",
+          "excerpt": "两朵云上方各可见一个黄色挂环和一个带凸钮的白色圆盘",
+          "position": "网兜左上侧和右上侧"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-images-0-1",
+      "attribute": "标注用途",
+      "value": "浴室玩具收纳",
+      "unit": null,
+      "skuId": null,
+      "subject": "图中展示的收纳网兜",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "images-0",
+          "excerpt": "浴室玩具収納ネットポケット（收纳网兜）",
+          "position": "画面顶部及右上方"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-images-0-2",
+      "attribute": "展示款式",
+      "value": "绿色恐龙",
+      "unit": null,
+      "skuId": null,
+      "subject": "恐龙收纳网兜",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "images-0",
+          "excerpt": "「恐龙」标注指向绿色网兜，上部有大眼、白色尖牙和黄色背棘，下部为深绿色网面",
+          "position": "画面上方中央，标注在左侧"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-images-0-3",
+      "attribute": "展示款式",
+      "value": "白鸭",
+      "unit": null,
+      "skuId": null,
+      "subject": "白鸭收纳网兜",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "images-0",
+          "excerpt": "「白鸭」标注指向白色网兜，上部有黄色扁嘴、橙色圆脸颊和眨眼图案，下部为白色网面",
+          "position": "画面左下方"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-images-0-4",
+      "attribute": "展示款式",
+      "value": "黄鸭",
+      "unit": null,
+      "skuId": null,
+      "subject": "黄鸭收纳网兜",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "images-0",
+          "excerpt": "「黄鸭」标注指向黄色网兜，上部有橙红色张嘴图案和粉色圆脸颊，下部为黄色网面",
+          "position": "画面右下方"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-images-1-1",
+      "attribute": "颜色与造型",
+      "value": "灰色鲨鱼造型",
+      "unit": null,
+      "skuId": null,
+      "subject": "收纳袋本体",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "images-1",
+          "excerpt": "顶部有背鳍，两侧有鳍，上方印有黑色圆眼和露出白色尖牙的笑脸",
+          "position": "袋体上半部及左右外缘"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-images-1-2",
+      "attribute": "袋体结构",
+      "value": "前置大网兜，顶部开口",
+      "unit": null,
+      "skuId": null,
+      "subject": "灰色收纳袋的网兜",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "images-1",
+          "excerpt": "灰色网面覆盖袋体正面的大部分区域，袋口有横向包边",
+          "position": "袋体正面中下部"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-images-1-3",
+      "attribute": "安装方式",
+      "value": "双吸盘壁挂",
+      "unit": null,
+      "skuId": null,
+      "subject": "灰色收纳袋",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "images-1",
+          "excerpt": "两侧挂带分别连接贴在墙面上的透明圆形吸盘",
+          "position": "袋体左上方和右上方"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-images-1-4",
+      "attribute": "收纳展示",
+      "value": "网兜内放有多件玩具",
+      "unit": null,
+      "skuId": null,
+      "subject": "灰色网兜内的玩具",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "images-1",
+          "excerpt": "透过网面可见猴子玩偶、浅蓝色长耳玩具及其他彩色物件",
+          "position": "网兜中央及底部"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-images-2-1",
+      "attribute": "造型",
+      "value": "蓝色卡通企鹅",
+      "unit": null,
+      "skuId": null,
+      "subject": "蓝色企鹅挂袋",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "images-2",
+          "excerpt": "蓝色圆身配白色脸部、大眼睛、橙色嘴和粉色脸颊，两侧有蓝色翅膀，底部露出橙黄色脚",
+          "position": "画面中央的挂袋上半部、两侧及底部"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-images-2-2",
+      "attribute": "袋体结构",
+      "value": "蓝色细网兜，顶部横向开口",
+      "unit": null,
+      "skuId": null,
+      "subject": "蓝色企鹅挂袋",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "images-2",
+          "excerpt": "细网覆盖正面下半部，网兜上缘横跨脸部下方",
+          "position": "挂袋正面中下部"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-images-2-3",
+      "attribute": "悬挂结构",
+      "value": "两侧设蓝色挂环，左侧可见透明圆形吸盘",
+      "unit": null,
+      "skuId": null,
+      "subject": "蓝色企鹅挂袋",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "images-2",
+          "excerpt": "头部左右各伸出一个蓝色挂环，左侧挂环后方可见透明圆形吸盘",
+          "position": "挂袋左上角和右上角"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-images-2-4",
+      "attribute": "收纳展示",
+      "value": "袋口搭放毛巾，网兜内放置瓶装用品",
+      "unit": null,
+      "skuId": null,
+      "subject": "蓝色企鹅挂袋的网兜",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "images-2",
+          "excerpt": "白紫横条纹毛巾搭在袋口左侧，网兜底部斜放多件瓶装用品",
+          "position": "袋口左侧及网兜底部"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-images-3-1",
+      "attribute": "颜色与造型",
+      "value": "深浅蓝配色的鲨鱼造型",
+      "unit": null,
+      "skuId": null,
+      "subject": "收纳袋本体",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "images-3",
+          "excerpt": "浅蓝色脸部搭配深蓝包边，顶部有凸出的大眼睛和背鳍，张开的嘴里有白牙和红舌，底部有叉形尾鳍",
+          "position": "袋体上半部、外缘及底端"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-images-3-2",
+      "attribute": "袋体结构",
+      "value": "前置蓝色网兜，顶部开口",
+      "unit": null,
+      "skuId": null,
+      "subject": "蓝色收纳袋的网兜",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "images-3",
+          "excerpt": "蓝色网面由深蓝色包边围合，横向袋口位于嘴部图案下方",
+          "position": "袋体正面中下部"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-images-3-3",
+      "attribute": "安装方式",
+      "value": "双吸盘壁挂",
+      "unit": null,
+      "skuId": null,
+      "subject": "蓝色收纳袋",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "images-3",
+          "excerpt": "两侧深蓝色侧鳍附近各露出一个贴在墙面上的白色圆形吸盘",
+          "position": "袋体左上侧和右上侧"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-images-3-4",
+      "attribute": "收纳展示",
+      "value": "空网兜展示",
+      "unit": null,
+      "skuId": null,
+      "subject": "蓝色收纳袋的网兜",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "images-3",
+          "excerpt": "透过蓝色网面可见浅色墙面，兜内未见物品",
+          "position": "袋体正面中下部"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-images-4-1",
+      "attribute": "造型",
+      "value": "白色小鸡造型",
+      "unit": null,
+      "skuId": null,
+      "subject": "收纳袋本体",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "images-4",
+          "excerpt": "顶部为圆弧形，正面有黄色嘴部、橙色圆脸颊和棕色眼睛图案，两侧有白色翼状凸片",
+          "position": "袋体上半部及左右两侧"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-images-4-2",
+      "attribute": "袋面结构",
+      "value": "白色菱形网孔",
+      "unit": null,
+      "skuId": null,
+      "subject": "收纳袋前袋",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "images-4",
+          "excerpt": "白色网面覆盖袋体正面下部，可透过网孔看到袋内物品",
+          "position": "袋体正面中部至底部"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-images-4-3",
+      "attribute": "开口结构",
+      "value": "顶部横向开口，白色包边",
+      "unit": null,
+      "skuId": null,
+      "subject": "收纳袋前袋",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "images-4",
+          "excerpt": "网面上沿有一道白色横向包边，云朵造型物件从袋口上方露出",
+          "position": "袋体正面上部，图案下方"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-images-4-4",
+      "attribute": "可见连接件",
+      "value": "白色圆形吸盘状部件",
+      "unit": null,
+      "skuId": null,
+      "subject": "收纳袋左上侧",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "images-4",
+          "excerpt": "袋体外侧露出一枚浅白色圆盘，圆盘中央有短连接柄",
+          "position": "图像左上方，袋体弧形边缘外侧"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-images-4-5",
+      "attribute": "袋内可见物品",
+      "value": "白色笑脸云朵造型物件，带彩虹弧条",
+      "unit": null,
+      "skuId": null,
+      "subject": "袋口中央的物件",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "images-4",
+          "excerpt": "白色云朵上可见黑色笑脸和粉色腮红，右侧有蓝绿色、黄色和橙色弧条",
+          "position": "袋口中央偏右，部分露出网面上沿"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-images-4-6",
+      "attribute": "袋内可见物品",
+      "value": "黄色太阳造型物件",
+      "unit": null,
+      "skuId": null,
+      "subject": "网袋内左下侧的物件",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "images-4",
+          "excerpt": "白色圆形边框内有黄色波浪边太阳图案",
+          "position": "袋体正面左下方的网面后方"
+        }
+      ],
+      "reason": null
+    }
+  ]
+}

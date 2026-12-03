@@ -1,0 +1,202 @@
+{
+  "offerId": "1032151443349",
+  "skuId": "6048243073245",
+  "skuName": "蓝色鲨鱼收纳袋",
+  "reasoningModel": "gpt-6.2-sol",
+  "images": [
+    {
+      "imageId": "image-1",
+      "type": "MAIN",
+      "objective": "让买家在商品卡缩略图上一眼认出浴室玩具收纳袋，并看清所选的蓝色鲨鱼款。",
+      "composition": "用浅暖灰瓷砖作低对比背景，正面大幅呈现挂起的蓝色鲨鱼收纳袋。完整保留从背鳍到叉形尾鳍的轮廓，以及大眼、白牙、红舌和深蓝包边。第一眼先看到鲨鱼脸和前置网兜，随后读到主体上方靠左的两行粗体标题。用深蓝字呼应包边，标题与主体之间留出清楚的间距。缩小后仍能分辨鲨鱼轮廓和品类文字。",
+      "sourceMode": "REFERENCE_GENERATION",
+      "materialId": "sku",
+      "copy": [
+        {
+          "factId": "product-title",
+          "text": "Органайзер для игрушек"
+        },
+        {
+          "factId": "vision-sku-1",
+          "text": "",
+          "sellingPoint": "深浅蓝配色和鲨鱼脸为浴室增添卡通装饰。"
+        }
+      ],
+      "covers": [
+        "SELLING_POINT"
+      ]
+    },
+    {
+      "imageId": "image-2",
+      "type": "DETAIL",
+      "objective": "让买家近距离看清网面、横向袋口和深蓝包边，并理解透视网面的用途。",
+      "composition": "从同款图分别裁取袋口和网面，做成一大一小两块特写。主特写放大蓝色网孔与深蓝包边的交界，保留透过网孔可见的浅色墙面。副特写从鲨鱼嘴下缘裁到网兜上沿，交代横向开口的位置。把短文案贴近主特写留白，保留原图网孔与包边的纹理。",
+      "sourceMode": "REFERENCE_GENERATION",
+      "materialId": "detailImages-7",
+      "copy": [
+        {
+          "factId": "vision-detailImages-7-2",
+          "text": "Содержимое видно через сетку",
+          "sellingPoint": "透过前置网面就能辨认袋内物品，拿取前不用翻找。"
+        }
+      ],
+      "covers": [
+        "SELLING_POINT"
+      ]
+    },
+    {
+      "imageId": "image-3",
+      "type": "FUNCTION",
+      "objective": "让买家看懂袋体如何通过两侧吸盘挂在墙面上。",
+      "composition": "正面略带侧角展示整袋贴墙悬挂，在上方分别用引线连接左右两处吸盘的局部放大框。保留同款图中靠近侧鳍的白色圆形吸盘和吸盘与墙面的接触关系。标题置于两个放大框之间的留白处。画面集中展示已挂好的状态，配件画面沿用原图可见的安装结构。",
+      "sourceMode": "REFERENCE_GENERATION",
+      "materialId": "images-3",
+      "copy": [
+        {
+          "factId": "vision-images-3-3",
+          "text": "Крепление на присосках",
+          "sellingPoint": "两侧吸盘将网袋挂在墙上，收纳时可以空出浴缸边沿。"
+        }
+      ],
+      "covers": [
+        "SELLING_POINT"
+      ]
+    },
+    {
+      "imageId": "image-4",
+      "type": "SCENE",
+      "objective": "展示洗澡后把零散戏水玩具集中放进网袋的日常场景。",
+      "composition": "在浅色瓷砖浴室取中景，画面下缘露出一小段浴缸边沿，蓝色鲨鱼袋挂在侧上方墙面，保持正面朝向镜头。用少量通用的彩色戏水玩具作使用道具，将它们放在网兜中下部，让袋口和鲨鱼脸完整可见。道具随使用场景呈现，画面保留沐浴后将玩具集中收好的状态。用自然侧光照亮袋体，采用无字摄影。",
+      "sourceMode": "REFERENCE_GENERATION",
+      "materialId": "sku",
+      "copy": [
+        {
+          "factId": "product-title",
+          "text": "",
+          "sellingPoint": "洗澡后可以把零散的戏水玩具集中收到一个网袋里。"
+        },
+        {
+          "factId": "product-scene",
+          "text": ""
+        },
+        {
+          "factId": "vision-sku-2",
+          "text": ""
+        }
+      ],
+      "covers": [
+        "SELLING_POINT"
+      ]
+    }
+  ],
+  "omissions": [
+    {
+      "type": "DIMENSION",
+      "reason": "蓝色鲨鱼款缺少可核实的本体及部件尺寸，现有同款图片也没有尺寸标注或明确的量取端点。"
+    }
+  ],
+  "facts": [
+    {
+      "id": "product-title",
+      "attribute": "商品名称",
+      "value": "卡通浴室收纳袋挂袋洗澡玩具宝宝戏水玩具收纳袋内衣内裤收纳网兜",
+      "unit": null,
+      "skuId": null,
+      "subject": "商品标题",
+      "status": "CONFIRMED",
+      "evidence": [
+        {
+          "reference": "productName",
+          "excerpt": "卡通浴室收纳袋挂袋洗澡玩具宝宝戏水玩具收纳袋内衣内裤收纳网兜",
+          "position": null
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-sku-1",
+      "attribute": "颜色与造型",
+      "value": "深浅蓝配色的鲨鱼造型",
+      "unit": null,
+      "skuId": "6048243073245",
+      "subject": "收纳袋本体",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "sku",
+          "excerpt": "浅蓝色脸部搭配深蓝包边，顶部有凸出的大眼睛和背鳍，张开的嘴里有白牙和红舌，底部有叉形尾鳍",
+          "position": "袋体上半部、外缘及底端"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-detailImages-7-2",
+      "attribute": "袋体结构",
+      "value": "前置蓝色网兜，顶部开口",
+      "unit": null,
+      "skuId": null,
+      "subject": "蓝色收纳袋的网兜",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "detailImages-7",
+          "excerpt": "蓝色网面由深蓝色包边围合，横向袋口位于嘴部图案下方",
+          "position": "袋体正面中下部"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-images-3-3",
+      "attribute": "安装方式",
+      "value": "双吸盘壁挂",
+      "unit": null,
+      "skuId": null,
+      "subject": "蓝色收纳袋",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "images-3",
+          "excerpt": "两侧深蓝色侧鳍附近各露出一个贴在墙面上的白色圆形吸盘",
+          "position": "袋体左上侧和右上侧"
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "product-scene",
+      "attribute": "适用场景",
+      "value": "浴室",
+      "unit": null,
+      "skuId": null,
+      "subject": "页面商品属性",
+      "status": "CONFIRMED",
+      "evidence": [
+        {
+          "reference": "description",
+          "excerpt": "适用场景: 浴室",
+          "position": null
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "vision-sku-2",
+      "attribute": "袋体结构",
+      "value": "前置蓝色网兜，顶部开口",
+      "unit": null,
+      "skuId": "6048243073245",
+      "subject": "蓝色收纳袋的网兜",
+      "status": "OBSERVED",
+      "evidence": [
+        {
+          "reference": "sku",
+          "excerpt": "蓝色网面由深蓝色包边围合，横向袋口位于嘴部图案下方",
+          "position": "袋体正面中下部"
+        }
+      ],
+      "reason": null
+    }
+  ]
+}

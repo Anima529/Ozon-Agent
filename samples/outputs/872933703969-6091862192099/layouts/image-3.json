@@ -1,8 +1,0 @@
-{
-  "redesign": true,
-  "focus": { "x": 0.620, "y": 0.102 },
-  "crop": {
-    "topLeft": { "x": 0.385, "y": 0.035 },
-    "bottomRight": { "x": 0.790, "y": 0.435 }
-  }
-}

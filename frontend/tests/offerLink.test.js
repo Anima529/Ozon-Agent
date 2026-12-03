@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import test from 'node:test'
 import { collectOffer, parseOfferLink } from '../src/api/offerLink.js'
 
-const offerId = '1071583053634'
+const offerId = '1032151443349'
 const canonical = 'https://detail.1688.com/offer/' + offerId + '.html'
 const manifest = JSON.parse(readFileSync(new URL('../../extensions/1688-collector/manifest.json', import.meta.url)))
 const keyHash = createHash('sha256').update(Buffer.from(manifest.key, 'base64')).digest('hex')
@@ -23,16 +23,20 @@ test('拒绝与 1688 商品详情无关的链接', () => {
     canonical.replace('detail.', 'name@detail.'),
     canonical.replace('.com/', '.com:8000/'),
     canonical.replace('/offer/', '/shop/'),
-    'file:///offer/1071583053634.html',
+    'file:///offer/1032151443349.html',
     '非链接',
   ]) {
     assert.throws(() => parseOfferLink(value), /1688 商品详情链接/)
   }
 })
 
-/** 验证工作台调用仓库内的扩展，返回的 JSON 快照保留题目样本所有字段。 */
+/** 验证工作台调用仓库内的扩展，返回的 JSON 快照保留采集样本所有字段。 */
 test('链接导入保留完整 JSON 快照', async t => {
-  const product = JSON.parse(readFileSync(new URL('../../samples/input/1071583053634.json', import.meta.url)))
+  const snapshotUrl = new URL(
+    '../../samples/outputs/1032151443349-6048243073245/input/product.json',
+    import.meta.url,
+  )
+  const product = JSON.parse(readFileSync(snapshotUrl))
   const runtime = {
     /** 模拟扩展传回与本次商品匹配的采集结果。 */
     async sendMessage(id, request) {

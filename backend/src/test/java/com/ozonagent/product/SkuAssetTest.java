@@ -32,10 +32,10 @@ class SkuAssetTest {
         ImportStore store = new ImportStore(runs.toString());
         ObjectMapper mapper = new ObjectMapper();
         ProductImportService parser = new ProductImportService(mapper);
-        byte[] source = Files.readAllBytes(Path.of("../samples/input/1071583053634.json"));
+        byte[] source = Files.readAllBytes(Path.of("../samples/outputs/1032151443349-6048243073245/input/product.json"));
         UUID importId = store.save(source);
-        String skuId = "6121371301263";
-        String url = parser.parse(source).skus().getFirst().imageUrl();
+        String skuId = "6048243073245";
+        String url = mapper.readTree(source).get("skuList").get(3).get("_skuImage").asString();
         ByteArrayOutputStream png = new ByteArrayOutputStream();
         ImageIO.write(new BufferedImage(31, 17, BufferedImage.TYPE_INT_RGB), "png", png);
         java.util.concurrent.atomic.AtomicInteger downloads = new java.util.concurrent.atomic.AtomicInteger();
@@ -62,7 +62,7 @@ class SkuAssetTest {
         assertFalse(Files.exists(service.assetDirectory(importId, skuId)));
 
         SkuAsset asset = service.prepare(importId, skuId);
-        assertEquals("skuList[0]._skuImage", asset.sourceField());
+        assertEquals("skuList[3]._skuImage", asset.sourceField());
         assertEquals(skuId, asset.skuId());
         assertEquals(31, asset.width());
         assertEquals(17, asset.height());

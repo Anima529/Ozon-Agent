@@ -33,7 +33,7 @@ class ProductImportTest {
      */
     @Test
     void importsActualExportAndPreservesEverySkuImage(@TempDir Path runs) throws Exception {
-        byte[] source = Files.readAllBytes(Path.of("../samples/input/1071583053634.json"));
+        byte[] source = Files.readAllBytes(Path.of("../samples/outputs/1032151443349-6048243073245/input/product.json"));
         ProductImportController controller = new ProductImportController(service, new ImportStore(runs.toString()));
         MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).build();
         MockHttpServletResponse response = mvc.perform(post("/api/imports")
@@ -44,7 +44,7 @@ class ProductImportTest {
                 .getResponse();
         JsonNode result = mapper.readTree(response.getContentAsByteArray());
         JsonNode skus = result.get("product").get("skus");
-        assertEquals(11, skus.size());
+        assertEquals(12, skus.size());
         JsonNode rawSkus = mapper.readTree(source).get("skuList");
         for (int index = 0; index < skus.size(); index++) {
             assertEquals(rawSkus.get(index).get("_skuId"), skus.get(index).get("skuId"));

@@ -34,14 +34,14 @@ class SkuMaterialBundleTest {
      */
     @Test
     void filtersOtherSkuImagesAndRetriesOnlyMissingFiles(@TempDir Path runs) throws IOException {
-        String wreath = "6121371301263";
-        String giftBox = "6142176705444";
-        byte[] source = Files.readAllBytes(Path.of("../samples/input/1071583053634.json"));
+        String blueShark = "6048243073245";
+        String grayShark = "6048243073244";
+        byte[] source = Files.readAllBytes(Path.of("../samples/outputs/1032151443349-6048243073245/input/product.json"));
         ImportStore store = new ImportStore(runs.toString());
         UUID importId = store.save(source);
         ObjectMapper mapper = new ObjectMapper();
         ProductImportService parser = new ProductImportService(mapper);
-        String retryUrl = parser.parseSnapshot(source).pageImages().getLast().downloadUrl();
+        String retryUrl = mapper.readTree(source).get("detailImages").get(10).asString();
 
         ByteArrayOutputStream png = new ByteArrayOutputStream();
         ImageIO.write(new BufferedImage(31, 17, BufferedImage.TYPE_INT_RGB), "png", png);
@@ -68,24 +68,24 @@ class SkuMaterialBundleTest {
 
         assertThrows(ResponseStatusException.class, () -> bundles.prepare(importId, "unknown"));
         assertTrue(downloads.isEmpty());
-        SkuMaterialBundle first = bundles.prepare(importId, wreath);
-        assertEquals(wreath, first.original().asset().skuId());
-        assertEquals(11, first.candidates().size());
+        SkuMaterialBundle first = bundles.prepare(importId, blueShark);
+        assertEquals(blueShark, first.original().asset().skuId());
+        assertEquals(16, first.candidates().size());
         assertNull(first.candidates().getLast().asset());
         assertTrue(first.candidates().getLast().error().contains("测试详情图下载失败"));
-        assertEquals(first, bundles.read(importId, wreath));
+        assertEquals(first, bundles.read(importId, blueShark));
 
-        SkuMaterialBundle retried = bundles.prepare(importId, wreath);
+        SkuMaterialBundle retried = bundles.prepare(importId, blueShark);
         SkuMaterial last = retried.candidates().getLast();
-        assertEquals("detailImages[5]", last.source().field());
+        assertEquals("detailImages[10]", last.source().field());
         assertNull(last.asset().skuId());
         assertArrayEquals(png.toByteArray(), Files.readAllBytes(bundles.candidateFile(importId, last)));
 
-        SkuMaterialBundle second = bundles.prepare(importId, giftBox);
-        assertEquals(giftBox, second.original().asset().skuId());
+        SkuMaterialBundle second = bundles.prepare(importId, grayShark);
+        assertEquals(grayShark, second.original().asset().skuId());
         assertNotEquals(first.original().source().downloadUrl(), second.original().source().downloadUrl());
         assertEquals(retried.candidates(), second.candidates());
-        assertEquals(13, downloads.size());
+        assertEquals(18, downloads.size());
         assertEquals(2, downloads.get(retryUrl));
         for (SkuMaterial candidate : second.candidates()) {
             assertNotEquals(first.original().source().downloadUrl(), candidate.source().downloadUrl());

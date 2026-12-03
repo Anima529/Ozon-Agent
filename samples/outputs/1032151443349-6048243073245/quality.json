@@ -1,0 +1,96 @@
+{
+  "skuId": "6048243073245",
+  "skuName": "蓝色鲨鱼收纳袋",
+  "planVersion": "ac416a0595cdce4c5e54134f8995b1319697a96664ef92649b9f23032d344f60",
+  "warnings": [],
+  "images": [
+    {
+      "imageId": "image-1",
+      "type": "MAIN",
+      "file": "images/01-main.png",
+      "artifactRevision": "89358bbd-9d78-43b9-82f8-87795c803bbc",
+      "previousVersion": false,
+      "review": {
+        "status": "PASSED",
+        "issues": [],
+        "model": "gpt-6.2-sol",
+        "message": null,
+        "checkedAt": 1796280795540,
+        "modelIssues": [
+          {
+            "category": "VISUAL",
+            "location": "画面顶部的两行俄语标题与鲨鱼背鳍之间",
+            "detail": "标题居中占据画面上方的大部分宽度，两侧水花和下方蓝色弧线进一步强化了标题的视觉分量。第二行文字贴近背鳍尖端，弧线也伸入标题与主体之间的留白，缩略图中容易先看到标题和装饰。",
+            "correction": "将现有两行深蓝粗体标题移至主体上方靠左，适当缩小字号并去掉下方弧线，在标题与背鳍之间留出清楚的空白，同时保证缩略图上的俄语仍清晰可读。"
+          }
+        ],
+        "issueIds": [],
+        "modelStatus": "NEEDS_CHANGES"
+      }
+    },
+    {
+      "imageId": "image-2",
+      "type": "DETAIL",
+      "file": "images/02-detail.png",
+      "artifactRevision": "46c091cb-9bd1-4e28-b734-608f9a0f06d4",
+      "previousVersion": false,
+      "review": {
+        "status": "PASSED",
+        "issues": [],
+        "model": "gpt-6.2-sol",
+        "message": null,
+        "checkedAt": 1796280778969,
+        "modelIssues": [
+          {
+            "category": "PRODUCT",
+            "location": "右下方网面与深蓝包边的圆形特写",
+            "detail": "特写把原图细密的菱形网孔呈现为边缘近圆、网线偏粗的孔洞，改变了网面与包边交界处的纹理观感。",
+            "correction": "从选定 SKU 原图裁取网面与深蓝包边的交界处，保留原有孔形、网线粗细和透过网孔可见的浅色墙面。"
+          },
+          {
+            "category": "VISUAL",
+            "location": "画面中部与右下角",
+            "detail": "装满玩具的整袋图占据主要画幅。规划中的主特写挤在右下角，圆框及框内部分包边被右侧画幅截断，网面与包边的交界展示不完整。",
+            "correction": "将网面与包边设为完整可见的大特写，将鲨鱼嘴下缘与横向袋口设为小特写，并把现有俄语文案移到主特写旁的留白处。"
+          }
+        ],
+        "issueIds": [],
+        "modelStatus": "NEEDS_CHANGES"
+      }
+    },
+    {
+      "imageId": "image-3",
+      "type": "FUNCTION",
+      "file": "images/03-function.png",
+      "artifactRevision": "2cda17b6-96ce-4f44-9e0d-df15a251e298",
+      "previousVersion": false,
+      "review": {
+        "status": "PASSED",
+        "issues": [],
+        "model": "gpt-6.2-sol",
+        "message": null,
+        "checkedAt": 1796279111898,
+        "modelIssues": null,
+        "issueIds": null,
+        "modelStatus": null
+      }
+    },
+    {
+      "imageId": "image-4",
+      "type": "SCENE",
+      "file": "images/04-scene.png",
+      "artifactRevision": "ab350cf2-4498-44e2-a3c9-5fb367965e85",
+      "previousVersion": false,
+      "review": {
+        "status": "PASSED",
+        "issues": [],
+        "model": "gpt-6.2-sol",
+        "message": null,
+        "checkedAt": 1796280740326,
+        "modelIssues": null,
+        "issueIds": null,
+        "modelStatus": null
+      }
+    }
+  ]
+}

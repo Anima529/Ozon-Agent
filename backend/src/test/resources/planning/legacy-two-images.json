@@ -1,0 +1,78 @@
+{
+  "offerId": "1032151443349",
+  "skuId": "6048243073245",
+  "skuName": "蓝色鲨鱼收纳袋",
+  "reasoningModel": "test-model",
+  "images": [
+    {
+      "imageId": "image-1",
+      "type": "MAIN",
+      "objective": "展示蓝色鲨鱼收纳袋",
+      "composition": "正面展示袋体和网兜。",
+      "sourceMode": "REFERENCE_GENERATION",
+      "materialId": "sku",
+      "copy": [
+        {
+          "factId": "sku-name",
+          "text": "Органайзер для игрушек"
+        }
+      ]
+    },
+    {
+      "imageId": "image-2",
+      "type": "SELLING_POINT",
+      "objective": "呈现袋体材质",
+      "composition": "将材料名称放在袋体旁。",
+      "sourceMode": "ORIGINAL_LAYOUT",
+      "materialId": "sku",
+      "copy": [
+        {
+          "factId": "product-material",
+          "text": "Полиэстер"
+        }
+      ]
+    }
+  ],
+  "omissions": [
+    {
+      "type": "DIMENSION",
+      "reason": "缺少本体尺寸。"
+    }
+  ],
+  "facts": [
+    {
+      "id": "sku-name",
+      "attribute": "规格名称",
+      "value": "蓝色鲨鱼收纳袋",
+      "unit": null,
+      "skuId": "6048243073245",
+      "subject": "规格",
+      "status": "CONFIRMED",
+      "evidence": [
+        {
+          "reference": "skuList[3].name",
+          "excerpt": "蓝色鲨鱼收纳袋",
+          "position": null
+        }
+      ],
+      "reason": null
+    },
+    {
+      "id": "product-material",
+      "attribute": "页面材质",
+      "value": "涤纶（聚酯纤维）",
+      "unit": null,
+      "skuId": null,
+      "subject": "页面商品属性",
+      "status": "CONFIRMED",
+      "evidence": [
+        {
+          "reference": "description",
+          "excerpt": "材质: 涤纶（聚酯纤维）",
+          "position": null
+        }
+      ],
+      "reason": null
+    }
+  ]
+}

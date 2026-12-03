@@ -65,22 +65,22 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class ProductPlanningTest {
-    private static final String SKU = "6121371301263";
+    private static final String SKU = "6048243073245";
     private static final String OTHER_SKU = "other-sku";
     private static final String MAIN = """
-            {"type":"MAIN","objective":"让买家认出花环款并看到它适合节日餐桌",
-             "composition":"借深色桌景衬出透明杯身，保持花环和杯脚清晰。短标题沿杯身旁的留白排布，材质用较小字号。",
+            {"type":"MAIN","objective":"让买家认出蓝色鲨鱼收纳袋",
+             "composition":"正面展示蓝色鲨鱼及网兜，短标题沿袋体旁留白排布，材质用较小字号。",
              "sourceMode":"REFERENCE_GENERATION","materialId":"sku",
-             "copy":[{"factId":"sku-name","sellingPoint":"花环装饰呼应圣诞餐桌布置","text":"Бокал с рождественским венком"},
-                     {"factId":"product-material","text":"Боросиликатное стекло"}]}
+             "copy":[{"factId":"sku-name","sellingPoint":"蓝色鲨鱼造型装点浴室","text":"Органайзер для игрушек"},
+                     {"factId":"product-material","text":"Полиэстер"}]}
             """;
     private static final String DIMENSION = """
             {"type":"DIMENSION","objective":"标注本体高度","composition":"展示正面及纵向测量线",
              "sourceMode":"ORIGINAL_LAYOUT","materialId":"sku","copy":[{"factId":"product-dimensions","text":""}]}
             """;
     private static final String USE_IMAGES = """
-            {"type":"SCENE","objective":"展示餐桌场景","composition":"保持花环杯外观，放在节日餐桌上",
-             "sourceMode":"REFERENCE_GENERATION","materialId":"sku","copy":[{"factId":"product-use","sellingPoint":"聚餐时可用来盛酒","text":"Для праздничной сервировки"}]}
+            {"type":"SCENE","objective":"展示浴室收纳","composition":"保持鲨鱼袋外观，展示浴室中的悬挂状态",
+             "sourceMode":"REFERENCE_GENERATION","materialId":"sku","copy":[{"factId":"product-scene","sellingPoint":"洗澡时可集中收纳玩具","text":"Для ванной"}]}
             """;
 
     private final ObjectMapper mapper = new ObjectMapper();
@@ -103,7 +103,7 @@ class ProductPlanningTest {
         StubReasoning reasoning = new StubReasoning(List.of(missingHeight, wrapped, otherSkuQuantity, otherSkuQuantity, unexplained));
 
         ImportStore imports = new ImportStore(runs.toString());
-        UUID importId = imports.save(Files.readAllBytes(Path.of("../samples/input/1071583053634.json")));
+        UUID importId = imports.save(Files.readAllBytes(Path.of("../samples/outputs/1032151443349-6048243073245/input/product.json")));
         ProductImportService parser = new ProductImportService(mapper);
         SkuImageDownloader downloader = new SkuImageDownloader();
         SkuAssetService assets = new SkuAssetService(imports, parser, downloader, mapper);
@@ -130,7 +130,7 @@ class ProductPlanningTest {
         String skuKey = originalDirectory.getFileName().toString();
         Files.createDirectories(originalDirectory);
         Files.write(originalDirectory.resolve("image"), new byte[]{1});
-        ProductImageSource source = new ProductImageSource("skuList[0]._skuImage", null, null);
+        ProductImageSource source = new ProductImageSource("skuList[3]._skuImage", null, null);
         SkuAsset asset = new SkuAsset(report.offerId(), SKU, source.field(), null, null, 32, 32, "image/jpeg", null);
         SkuMaterial original = new SkuMaterial("sku", source, asset, null);
         SkuMaterialBundle bundle = new SkuMaterialBundle(report.offerId(), SKU, original, List.of());
@@ -147,10 +147,10 @@ class ProductPlanningTest {
 
         http.perform(post(path))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.images[0].copy[0].text").value("Бокал с рождественским венком"))
-                .andExpect(jsonPath("$.images[0].copy[0].sellingPoint").value("花环装饰呼应圣诞餐桌布置"))
-                .andExpect(jsonPath("$.images[1].copy[0].sellingPoint").value("聚餐时可用来盛酒"))
-                .andExpect(jsonPath("$.images[0].copy[1].text").value("Боросиликатное стекло"))
+                .andExpect(jsonPath("$.images[0].copy[0].text").value("Органайзер для игрушек"))
+                .andExpect(jsonPath("$.images[0].copy[0].sellingPoint").value("蓝色鲨鱼造型装点浴室"))
+                .andExpect(jsonPath("$.images[1].copy[0].sellingPoint").value("洗澡时可集中收纳玩具"))
+                .andExpect(jsonPath("$.images[0].copy[1].text").value("Полиэстер"))
                 .andExpect(jsonPath("$.facts[1].evidence[0].reference").value("description"))
                 .andExpect(jsonPath("$.omissions[?(@.type == 'DIMENSION')]").isNotEmpty());
         assertEquals(2, reasoning.requests.size());
@@ -163,7 +163,7 @@ class ProductPlanningTest {
         String imagePrompt = new ImageGenerationPrompt().render(saved.skuName(), cover, saved.facts());
         assertTrue(imagePrompt.contains(cover.composition()));
         List<String> promptLines = imagePrompt.stripTrailing().lines().toList();
-        assertEquals(List.of("Бокал с рождественским венком", "Боросиликатное стекло"),
+        assertEquals(List.of("Органайзер для игрушек", "Полиэстер"),
                 promptLines.subList(promptLines.size() - 2, promptLines.size()));
         assertFalse(imagePrompt.contains("省略附加文案"));
 
@@ -173,7 +173,7 @@ class ProductPlanningTest {
         assertEquals(5, reasoning.requests.size());
 
         PlanEditorState before = plans.editor(importId, SKU);
-        ImagePlan revised = image("组合图", List.of(new PlanCopy("sku-name", "Новый заголовок", "杯身花环点缀节日餐桌")));
+        ImagePlan revised = image("组合图", List.of(new PlanCopy("sku-name", "Новый заголовок", "网面方便查看袋内玩具")));
         PlanEditRequest edit = new PlanEditRequest(before.revision(), revised);
         String imagePath = path + "/images/" + before.plan().images().getFirst().imageId();
         String body = mapper.writeValueAsString(edit);
@@ -183,7 +183,7 @@ class ProductPlanningTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.modelOriginal.images[0].type").value("MAIN"));
         http.perform(put(imagePath).contentType("application/json").content(body)).andExpect(status().isConflict());
         http.perform(get(path)).andExpect(jsonPath("$.images[0].copy[0].text").value("Новый заголовок"))
-                .andExpect(jsonPath("$.images[0].copy[0].sellingPoint").value("杯身花环点缀节日餐桌"));
+                .andExpect(jsonPath("$.images[0].copy[0].sellingPoint").value("网面方便查看袋内玩具"));
         PlanEditorState edited = plans.editor(importId, SKU);
         PlanEditRequest broken = new PlanEditRequest(edited.revision(),
                 image("细节", List.of(new PlanCopy("foreign-quantity", "123"))));
@@ -196,7 +196,7 @@ class ProductPlanningTest {
     }
 
     /**
-     * 从历史双图计划验证逐卡修改、恢复及其他图的成图复用。
+     * 用旧格式的双图测试数据验证逐卡修改、恢复及其他图的成图复用。
      *
      * @param runs 隔离的历史记录目录
      * @throws IOException 读写历史样例失败
@@ -204,15 +204,15 @@ class ProductPlanningTest {
     @Test
     void editsLegacyPlanAndRestoresIndividualImages(@TempDir Path runs) throws IOException {
         ImportStore imports = new ImportStore(runs.toString());
-        UUID importId = imports.save(Files.readAllBytes(Path.of("../samples/input/1071583053634.json")));
+        UUID importId = imports.save(Files.readAllBytes(Path.of("../samples/outputs/1032151443349-6048243073245/input/product.json")));
         SkuAssetService assets = new SkuAssetService(imports, new ProductImportService(mapper), new SkuImageDownloader(), mapper);
         ImagePlanStore store = new ImagePlanStore(imports, assets, mapper);
-        ProductImagePlan legacy = mapper.readValue(Path.of("../samples/planning/1071583053634-6121371301263.plan.json")
-                .toFile(), ProductImagePlan.class);
+        Path legacyFixture = Path.of("src/test/resources/planning/legacy-two-images.json");
+        ProductImagePlan legacy = mapper.readValue(legacyFixture.toFile(), ProductImagePlan.class);
         Path key = assets.assetDirectory(importId, legacy.skuId()).getFileName();
         Path file = imports.directory(importId).resolve("planning").resolve(key).resolve("plan.json");
         Files.createDirectories(file.getParent());
-        mapper.writeValue(file.toFile(), legacy);
+        Files.copy(legacyFixture, file);
         ProductPlanningService service = new ProductPlanningService(null, assets, null, null, validator, store, mapper);
         PlanEditorState state = store.editor(importId, legacy.skuId());
         assertEquals(legacy, state.plan());
@@ -376,7 +376,7 @@ class ProductPlanningTest {
         Map<String, ProductFact> facts = planningFacts();
         facts.put("wreath", picturedFact("wreath", "杯身装饰", "圣诞花环"));
         PlanCopy decoration = new PlanCopy("wreath", "", "花环点缀节日餐桌");
-        PlanCopy material = new PlanCopy("product-material", "Боросиликатное стекло");
+        PlanCopy material = new PlanCopy("product-material", "Полиэстер");
         ImagePlan selling = image("SELLING_POINT", List.of(material, decoration));
         assertEquals(selling.copy(), validator.validate(new PlanDraft(List.of(selling), List.of()), facts, Set.of("sku"))
                 .images().getFirst().copy());
@@ -417,10 +417,10 @@ class ProductPlanningTest {
         Map<String, ProductFact> facts = new LinkedHashMap<>();
         facts.put("sku-name", new ProductFact("sku-name", "规格名称", "所选规格", null, SKU, "规格", FactStatus.CONFIRMED,
                 List.of(new FactEvidence("skuList[0].name", "所选规格", null)), null));
-        facts.put("product-material", new ProductFact("product-material", "材质", "高硼硅玻璃", null, null, "页面商品属性",
-                FactStatus.CONFIRMED, List.of(new FactEvidence("description", "材质：高硼硅玻璃", null)), null));
-        facts.put("product-use", new ProductFact("product-use", "适用用途", "酒类", null, null, "页面商品属性",
-                FactStatus.CONFIRMED, List.of(new FactEvidence("description", "用途：酒类", null)), null));
+        facts.put("product-material", new ProductFact("product-material", "材质", "涤纶（聚酯纤维）", null, null, "页面商品属性",
+                FactStatus.CONFIRMED, List.of(new FactEvidence("description", "材质：涤纶（聚酯纤维）", null)), null));
+        facts.put("product-scene", new ProductFact("product-scene", "适用场景", "浴室", null, null, "页面商品属性",
+                FactStatus.CONFIRMED, List.of(new FactEvidence("description", "适用场景：浴室", null)), null));
         return facts;
     }
 
