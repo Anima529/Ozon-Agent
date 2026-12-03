@@ -4,14 +4,15 @@
  * @param {string} importId 商品导入标识
  * @param {string} skuId 选定规格
  * @param {'read'|'create'} action 读取或生成计划
+ * @param {AbortSignal} [signal] 切换规格时停止等待本次编排的请求
  * @returns {Promise<object|null>} 工作台状态，尚无计划时为空
  */
-export async function requestImagePlan(importId, skuId, action) {
+export async function requestImagePlan(importId, skuId, action, signal) {
   const skuPath = `/api/imports/${encodeURIComponent(importId)}/skus/${encodeURIComponent(skuId)}`
   if (action === 'create') {
-    await readPlanResponse(await fetch(`${skuPath}/plan`, { method: 'POST' }))
+    await readPlanResponse(await fetch(`${skuPath}/plan`, { method: 'POST', signal }))
   }
-  const response = await fetch(`${skuPath}/plan/editor`)
+  const response = await fetch(`${skuPath}/plan/editor`, { signal })
   if (response.status === 404) {
     return null
   }

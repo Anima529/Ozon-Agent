@@ -10,7 +10,7 @@ const props = defineProps({
 })
 
 const version = ref('')
-const emit = defineEmits(['reviewed'])
+const emit = defineEmits(['reviewed', 'busy'])
 const statuses = ref({})
 const errors = ref({})
 const renderUpdates = ref({})
@@ -18,6 +18,7 @@ const queryRetryAt = ref({})
 const reviewErrors = ref({})
 const reviewRetryAt = new Map()
 const readError = ref('')
+const startingSet = ref(false)
 const currentTime = ref(Date.now())
 const completed = computed(countComplete)
 const hasReadyImages = computed(hasUnstartedImages)
@@ -47,6 +48,7 @@ const typeLabels = new Map(Object.entries({
 }))
 let mounted = true
 let queryClock
+let progressRequest = null
 
 /** 检查当前计划中的所有成图是否都已生成且通过质检。 */
 function allImagesApproved() {
@@ -65,6 +67,28 @@ function reportReviewCompletion(approved) {
 }
 
 watch(allImagesApproved, reportReviewCompletion, { immediate: true })
+
+/** 汇总本套仍在生成、等待领取或质检的图片，暂停等待人工处理的单图不占用活动状态。 */
+function hasActiveImageWork() {
+  if (startingSet.value || active.size || reviewing.size) {
+    return true
+  }
+  return props.images.some(image => {
+    const state = statuses.value[image.imageId]
+    return needsAutomaticQuery(image.imageId)
+      || (state?.status === 'COMPLETE' && state.review?.status === 'CHECKING' && !reviewErrors.value[reviewKey(image.imageId)])
+  })
+}
+
+/**
+ * 把整套图片的实际运行状态同步到顶部步骤条。
+ * @param {boolean} busy 当前规格是否还有在途的生图、查询或质检
+ */
+function reportImageActivity(busy) {
+  emit('busy', busy)
+}
+
+watch(hasActiveImageWork, reportImageActivity, { immediate: true })
 
 /**
  * 统计可以查看和下载的成图。
@@ -89,17 +113,18 @@ function isComplete(state) {
  * 读取本地进度。并行操作可能在请求期间完成，只合并其间没有更新的卡片。
  *
  * @param {string} [onlyImageId] 响应丢失时只恢复这张图，首次打开时读取全部
+ * @returns {Promise<boolean>} 已读回当前计划的有效进度时为真
  */
 async function restoreGeneration(onlyImageId) {
   const before = { ...statuses.value }
   try {
     const view = await requestGeneration(props.skuPath)
     if (!mounted) {
-      return
+      return false
     }
     if (version.value && version.value !== view.planVersion) {
       readError.value = '套图计划已变更，请重新打开当前规格。'
-      return
+      return false
     }
     version.value = view.planVersion
     readError.value = ''
@@ -110,8 +135,39 @@ async function restoreGeneration(onlyImageId) {
       }
     }
     checkBackgroundActions()
+    return true
   } catch (error) {
     readError.value = error.message
+    return false
+  }
+}
+
+/**
+ * 首次进入成图区与点击整套生成可同时发生，共用同一个在途的进度读取请求。
+ * @returns {Promise<boolean>} 当前规格和版本的逐图状态是否已读回
+ */
+function readSetProgress() {
+  if (!progressRequest) {
+    progressRequest = restoreGeneration().finally(() => {
+      progressRequest = null
+    })
+  }
+  return progressRequest
+}
+
+/** 按当前已保存的状态一次提交所有待生成图，进行中的图继续查询，已发布的图沿用原有质检流程。 */
+async function startImageSet() {
+  if (startingSet.value) {
+    return
+  }
+  startingSet.value = true
+  try {
+    const restored = await readSetProgress()
+    if (mounted && restored) {
+      generateImages(props.images)
+    }
+  } finally {
+    startingSet.value = false
   }
 }
 
@@ -541,7 +597,7 @@ function checkBackgroundActions() {
 /** 加载当前规格的生成记录，并定时检查等待的生成和质检。 */
 function startGenerationPanel() {
   queryClock = window.setInterval(checkBackgroundActions, QUERY_TICK_MS)
-  void restoreGeneration()
+  void readSetProgress()
 }
 
 /** 离开当前规格时关闭倒计时和进度连接，后端已接受的本批操作继续保存。 */
@@ -551,6 +607,7 @@ function stopSubmitting() {
   window.clearInterval(queryClock)
 }
 
+defineExpose({ startImageSet })
 onMounted(startGenerationPanel)
 onUnmounted(stopSubmitting)
 </script>
@@ -558,14 +615,18 @@ onUnmounted(stopSubmitting)
 <template>
   <section class="generation work-panel">
     <h3>套图生成</h3>
-    <p v-if="readError" role="alert">{{ readError }}</p>
+    <p v-if="startingSet" role="status">正在读取生成进度，准备提交待生成的图片…</p>
+    <p v-if="readError" role="alert">
+      {{ readError }}
+      <button type="button" :disabled="startingSet" @click="startImageSet">重试并继续生成整套</button>
+    </p>
     <template v-if="version">
       <div class="generation-progress">
         <p role="status">已完成 {{ completed }} / {{ images.length }} 张。</p>
         <progress v-if="images.length" aria-label="已生成图片" :value="completed" :max="images.length"></progress>
       </div>
       <p>每张新图的构图、俄语和标注由图像模型生成。每次重新生成会为该图提交一次新请求。</p>
-      <button type="button" :disabled="!hasReadyImages" @click="generateImages(images)">
+      <button type="button" :disabled="startingSet || !hasReadyImages" @click="startImageSet">
         生成或继续整套
       </button>
       <SkuSetDownload

@@ -16,7 +16,6 @@ const props = defineProps({
 const emit = defineEmits(['ready'])
 const result = ref(null)
 const loading = ref(true)
-const preparing = ref(false)
 const error = ref('')
 const bundle = computed(getBundle)
 const failureCount = computed(countFailures)
@@ -52,36 +51,35 @@ async function loadBundle() {
   }
 }
 
-/** 下载尚未保存的图片。重试期间继续显示上一次提交的清单。 */
-async function prepareBundle() {
-  preparing.value = true
+/**
+ * 为自动规划准备所选规格的素材，完整清单直接复用，部分失败时保留逐图原因。
+ * @param {AbortSignal} signal 本次自动流程的取消信号
+ * @returns {Promise<boolean>} 规格原图及全部候选图可用时为真
+ */
+async function prepareForPlan(signal) {
+  if (bundle.value && failureCount.value === 0) {
+    return true
+  }
   error.value = ''
   try {
-    result.value = await requestMaterialBundle(props.importId, props.skuId, true)
-    emit('ready', Boolean(bundle.value) && failureCount.value === 0)
+    result.value = await requestMaterialBundle(props.importId, props.skuId, true, signal)
+    const ready = Boolean(bundle.value) && failureCount.value === 0
+    emit('ready', ready)
+    return ready
   } catch (failure) {
     error.value = failure.message
-  } finally {
-    preparing.value = false
+    return false
   }
 }
 
+defineExpose({ prepareForPlan, loading })
 onMounted(loadBundle)
 </script>
 
 <template>
-  <section class="material-bundle">
+  <section v-if="loading || error || bundle" class="material-bundle">
     <h3>SKU 素材包</h3>
     <p v-if="loading" role="status">正在读取本地素材清单…</p>
-    <p v-if="preparing" role="status">正在下载并核验图片，请稍候。</p>
-    <button
-      v-if="!loading && (!bundle || failureCount)"
-      type="button"
-      :disabled="preparing"
-      @click="prepareBundle"
-    >
-      {{ bundle ? '重试未获取的图片' : '准备 SKU 素材包' }}
-    </button>
     <p v-if="error" role="alert">{{ error }}</p>
     <template v-if="bundle">
       <p v-if="failureCount" role="status">有 {{ failureCount }} 张图片待获取。</p>

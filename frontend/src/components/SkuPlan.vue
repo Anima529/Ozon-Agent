@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { requestImagePlan, updateImagePlan } from '../api/planning.js'
 import SkuGeneration from './SkuGeneration.vue'
 import PlanEditor from './PlanEditor.vue'
@@ -17,14 +17,19 @@ const props = defineProps({
     type: String,
     required: true,
   },
+  automatic: Boolean,
 })
 
 const result = ref(null)
-const emit = defineEmits(['ready', 'reviewed'])
+const emit = defineEmits(['ready', 'reviewed', 'busy', 'outputBusy'])
 const pending = ref(null)
+let activePlanRequest
 const error = ref('')
 const generationKey = ref(0)
+const outputOpened = ref(false)
+const generationPanel = ref(null)
 const editingId = ref(null)
+const generationBlockReason = computed(generationPlanStatus)
 const actionImageId = ref(null)
 const originals = computed(indexOriginalImages)
 const factsById = computed(indexReferencedFacts)
@@ -114,23 +119,64 @@ function openEditor(imageId) {
  * 读取或生成当前规格计划。生成失败时保留上次成功结果。
  *
  * @param {'read'|'create'} action 本次执行的操作
+ * @param {AbortSignal} [signal] 本次自动流程的取消信号
+ * @returns {Promise<boolean>} 请求正常完成时为真，读取尚无计划的规格也是正常结果
  */
-async function loadPlan(action) {
+function loadPlan(action, signal) {
   if (pending.value) {
-    return
+    return activePlanRequest
   }
   pending.value = action
+  emit('busy', action === 'create')
+  activePlanRequest = applyPlanResponse(action, signal)
+  return activePlanRequest
+}
+
+/**
+ * 将后端返回的可编辑计划展示在对应规格，生成后缺少结果时保留失败提示。
+ * @param {'read'|'create'} action 读取已有计划或创建新计划
+ * @param {AbortSignal} [signal] 自动流程的取消信号
+ * @returns {Promise<boolean>} 已读回最新状态时为真
+ */
+async function applyPlanResponse(action, signal) {
   error.value = ''
   try {
-    result.value = await requestImagePlan(props.importId, props.skuId, action)
-    emit('ready', Boolean(result.value?.plan?.images?.length))
+    result.value = await requestImagePlan(props.importId, props.skuId, action, signal)
+    const ready = Boolean(result.value?.plan?.images?.length)
+    emit('ready', ready)
+    if (action === 'create' && !ready) {
+      error.value = '套图规划结束后未读到已保存的计划。'
+      return false
+    }
     finishEditing()
-    generationKey.value += 1
+    resetOutputPanel()
+    return true
   } catch (failure) {
     error.value = failure.message
+    return false
   } finally {
     pending.value = null
+    emit('busy', false)
   }
+}
+
+/**
+ * 先找回已保存的计划，包含人工编辑或上次断连后成功落盘的版本；确认缺失后才请求模型。
+ * @param {AbortSignal} signal 本次自动流程的取消信号
+ * @returns {Promise<boolean>} 已有可供人工编辑的计划时为真
+ */
+async function prepareForPlan(signal) {
+  await activePlanRequest
+  if (signal.aborted) {
+    return false
+  }
+  if (result.value?.plan?.images?.length) {
+    return true
+  }
+  if (!await loadPlan('read', signal) || signal.aborted) {
+    return false
+  }
+  return Boolean(result.value?.plan?.images?.length) || loadPlan('create', signal)
 }
 
 /**
@@ -149,7 +195,7 @@ async function publishEdit(imageId, draft) {
   try {
     result.value = await updateImagePlan(result.value, imageId, draft)
     finishEditing()
-    generationKey.value += 1
+    resetOutputPanel()
   } catch (failure) {
     error.value = failure.message
   } finally {
@@ -157,9 +203,52 @@ async function publishEdit(imageId, draft) {
   }
 }
 
+/** 计划版本变化时丢弃旧成图面板的活动状态，按用户当前所处阶段恢复。 */
+function resetOutputPanel() {
+  generationKey.value += 1
+  outputOpened.value = props.stage === 'output'
+  emit('outputBusy', false)
+}
+
+/**
+ * 人工首次进入成图阶段后才挂载生成面板，之后回看规划仍允许在途任务更新。
+ * @param {string} stage 当前显示的工作台阶段
+ */
+function openOutputPanel(stage) {
+  if (stage === 'output') {
+    outputOpened.value = true
+  }
+}
+
+watch(() => props.stage, openOutputPanel, { immediate: true })
+
+/**
+ * 提示用户先处理草稿或等待规划请求结束，确保生图采用刚刚看到的有效计划。
+ * @returns {string} 阻止生成的原因，空字符串表示可开始
+ */
+function generationPlanStatus() {
+  if (pending.value) {
+    return '等待套图规划就绪'
+  }
+  if (editingId.value) {
+    return '请先保存或取消本图修改'
+  }
+  return ''
+}
+
+/** 用户点击规划页的下一步后，等待当前计划的成图面板挂载，再启动整套生成。 */
+async function generatePlannedSet() {
+  await nextTick()
+  if (props.stage === 'output' && !generationBlockReason.value) {
+    await generationPanel.value?.startImageSet()
+  }
+}
+
 /** 页面进入选定规格时恢复已保存计划。 */
 function restorePlan() {
-  return loadPlan('read')
+  if (!props.automatic) {
+    return loadPlan('read')
+  }
 }
 
 /**
@@ -189,6 +278,7 @@ function coverageLabels(goals) {
   return labels.join('、')
 }
 
+defineExpose({ prepareForPlan, generationBlockReason, generatePlannedSet })
 onMounted(restorePlan)
 </script>
 
@@ -196,7 +286,7 @@ onMounted(restorePlan)
   <section v-show="stage === 'plan'" class="planning work-panel">
     <h3>套图规划</h3>
     <p>准备 SKU 素材包并提取商品事实后，即可规划每张图的俄语文案和素材。</p>
-    <button type="button" :disabled="Boolean(pending || editingId)" @click="loadPlan('create')">
+    <button type="button" :disabled="automatic || Boolean(pending || editingId)" @click="loadPlan('create')">
       {{ result ? '重新生成套图计划' : '生成套图计划' }}
     </button>
     <p v-if="pending && !actionImageId" role="status">
@@ -205,7 +295,7 @@ onMounted(restorePlan)
     </p>
     <p v-if="error && !actionImageId" role="alert">
       {{ error }}
-      <button type="button" :disabled="Boolean(pending)" @click="loadPlan('read')">重新载入已保存计划</button>
+      <button type="button" :disabled="automatic || Boolean(pending)" @click="loadPlan('read')">重新载入已保存计划</button>
     </p>
     <template v-if="result">
       <p>{{ result.plan.reasoningModel }} · 已规划 {{ result.plan.images.length }} 张</p>
@@ -228,9 +318,9 @@ onMounted(restorePlan)
           </div>
           <div v-if="editingId !== image.imageId" class="plan-actions">
             <span v-if="isModified(image)" class="edit-status">已手动修改</span>
-            <button type="button" :disabled="Boolean(pending || editingId)" @click="openEditor(image.imageId)">编辑</button>
+            <button type="button" :disabled="automatic || Boolean(pending || editingId)" @click="openEditor(image.imageId)">编辑</button>
             <button v-if="isModified(image) && originals.has(image.imageId)" type="button"
-              :disabled="Boolean(pending || editingId)" @click="publishEdit(image.imageId, null)">恢复模型原文</button>
+              :disabled="automatic || Boolean(pending || editingId)" @click="publishEdit(image.imageId, null)">恢复模型原文</button>
           </div>
           <p v-if="actionImageId === image.imageId && pending === 'edit'" role="status">正在保存这张图的规划…</p>
           <p v-if="actionImageId === image.imageId && error" role="alert">
@@ -284,8 +374,9 @@ onMounted(restorePlan)
       </section>
     </template>
   </section>
-  <SkuGeneration v-if="result" v-show="stage === 'output'" :key="generationKey"
-    :sku-path="result.skuPath" :images="result.plan.images" @reviewed="emit('reviewed', $event)" />
+  <SkuGeneration v-if="result && outputOpened" v-show="stage === 'output'" ref="generationPanel" :key="generationKey"
+    :sku-path="result.skuPath" :images="result.plan.images"
+    @busy="emit('outputBusy', $event)" @reviewed="emit('reviewed', $event)" />
 </template>
 
 <style scoped>

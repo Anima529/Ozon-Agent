@@ -12,10 +12,12 @@ const props = defineProps({
     type: String,
     required: true,
   },
+  automatic: Boolean,
 })
-const emit = defineEmits(['ready'])
+const emit = defineEmits(['ready', 'busy'])
 const result = ref(null)
 const pending = ref(null)
+let activeAnalysis
 const error = ref('')
 const receivedProgress = ref(false)
 const legacySharedImageReason = '共用图片观察，尚未归属当前规格。'
@@ -111,28 +113,61 @@ function imageTitle(reference) {
  * 使用固定规格读取或生成事实清单。失败时保留之前的可用结果。
  *
  * @param {'read'|'text'|'vision'} mode 要执行的操作
+ * @param {AbortSignal} [signal] 本次自动流程的取消信号
+ * @returns {Promise<boolean>} 已取得有事实的最终报告时为真
  */
-async function runAnalysis(mode) {
+function runAnalysis(mode, signal) {
   if (pending.value) {
-    return
+    return activeAnalysis
   }
-
   pending.value = mode
+  emit('busy', mode !== 'read')
+  activeAnalysis = loadAnalysis(mode, signal)
+  return activeAnalysis
+}
+
+/**
+ * 逐批展示视觉结果，只有后端确认保存最终报告后才解锁规划。
+ * @param {'read'|'text'|'vision'} mode 读取、提取文字或分析图片
+ * @param {AbortSignal} [signal] 自动流程的取消信号
+ * @returns {Promise<boolean>} 完整报告包含事实时为真
+ */
+async function loadAnalysis(mode, signal) {
   error.value = ''
   receivedProgress.value = false
   try {
     if (mode === 'vision') {
-      result.value = await streamProductAnalysis(props.importId, props.skuId, showProgress)
+      result.value = await streamProductAnalysis(props.importId, props.skuId, showProgress, signal)
     } else {
       result.value = await requestProductAnalysis(props.importId, props.skuId, mode)
     }
     // 流式进度只供预览，规划使用成功保存的最终报告。
-    emit('ready', Boolean(result.value?.report?.facts?.length))
+    const ready = Boolean(result.value?.report?.facts?.length)
+    emit('ready', ready)
+    if (!ready && mode === 'vision') {
+      error.value = '多模态分析未返回可用于规划的商品事实。'
+    }
+    return ready
   } catch (failure) {
     error.value = failure.message
+    return false
   } finally {
     pending.value = null
+    emit('busy', false)
   }
+}
+
+/**
+ * 等待正在读回的历史报告，随后执行多模态分析；同一张工作台中在途的视觉分析可直接复用。
+ * @param {AbortSignal} signal 本次自动流程的取消信号
+ * @returns {Promise<boolean>} 收到本轮视觉分析的最终报告时为真
+ */
+async function prepareForPlan(signal) {
+  if (pending.value === 'vision') {
+    return activeAnalysis
+  }
+  await activeAnalysis
+  return !signal.aborted && runAnalysis('vision', signal)
 }
 
 /**
@@ -147,7 +182,9 @@ function showProgress(progress) {
 
 /** 页面首次显示时恢复当前规格已保存的报告。 */
 function restoreAnalysis() {
-  return runAnalysis('read')
+  if (!props.automatic) {
+    return runAnalysis('read')
+  }
 }
 
 /**
@@ -163,6 +200,7 @@ function evidenceLink(reference) {
   return `${result.value.skuPath}/material-bundle/${encodeURIComponent(reference)}`
 }
 
+defineExpose({ prepareForPlan })
 onMounted(restoreAnalysis)
 </script>
 
@@ -171,10 +209,10 @@ onMounted(restoreAnalysis)
     <h3>商品事实</h3>
     <p>多模态分析会复用已读过的图片，只分批发送新图片。</p>
     <div class="actions">
-      <button type="button" :disabled="Boolean(pending)" @click="runAnalysis('text')">
+      <button type="button" :disabled="automatic || Boolean(pending)" @click="runAnalysis('text')">
         提取文字事实
       </button>
-      <button type="button" :disabled="Boolean(pending)" @click="runAnalysis('vision')">
+      <button type="button" :disabled="automatic || Boolean(pending)" @click="runAnalysis('vision')">
         多模态分析
       </button>
     </div>

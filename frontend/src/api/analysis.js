@@ -38,13 +38,15 @@ export async function requestProductAnalysis(importId, skuId, mode) {
  * @param {string} importId 导入记录标识
  * @param {string} skuId 选定规格
  * @param {function} onProgress 每个可显示快照的回调
+ * @param {AbortSignal} [signal] 离开当前自动流程时关闭进度连接
  * @returns {Promise<object>} 保存成功的最终报告及素材路径
  */
-export async function streamProductAnalysis(importId, skuId, onProgress) {
+export async function streamProductAnalysis(importId, skuId, onProgress, signal) {
   const skuPath = `/api/imports/${encodeURIComponent(importId)}/skus/${encodeURIComponent(skuId)}`
   const response = await fetch(`${skuPath}/analysis/stream`, {
     method: 'POST',
     headers: { Accept: 'text/event-stream' },
+    signal,
   })
   if (!response.ok || !response.body) {
     throw new Error(`无法启动多模态分析（HTTP ${response.status}）`)

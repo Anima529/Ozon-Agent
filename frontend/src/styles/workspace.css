@@ -9,6 +9,45 @@
   padding-top: clamp(24px, 4vw, 54px);
 }
 
+/* 分页按钮间距只有 4px，面板控件的焦点线画在自身边界内。 */
+.project :where(button, select, textarea, input:not([type="radio"], [type="checkbox"]), .workflow-continue):focus-visible {
+  outline-width: 2px;
+  outline-offset: -2px;
+}
+
+.preparation-status {
+  margin-block: 12px;
+  padding: 10px 14px;
+  border-inline-start: 3px solid #71945c;
+  background: #eef3e7;
+}
+
+.preparation-status p {
+  margin: 0 0 8px;
+}
+
+/* 面板首次挂载或从 display:none 恢复时入场；批次数据更新沿用已有面板。 */
+@media (prefers-reduced-motion: no-preference) {
+  .studio-cover,
+  .project-heading,
+  .project .columns,
+  .project .asset-preview,
+  .project .work-panel {
+    animation: workspace-arrival 190ms ease-out;
+  }
+}
+
+@keyframes workspace-arrival {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .project-heading {
   display: flex;
   align-items: center;
@@ -48,14 +87,31 @@
   background: var(--surface);
 }
 
-.workflow-continue {
+.stage-toolbar {
   display: flex;
-  justify-content: flex-end;
-  margin-top: 16px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  margin-block: 12px 16px;
 }
 
-.workflow-continue a {
+.stage-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.stage-toolbar .plan-help {
+  flex-basis: 100%;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.stage-toolbar .workflow-continue {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 10px;
   padding: 10px 18px;
@@ -66,9 +122,13 @@
   font-weight: 600;
 }
 
-.workflow-continue a:hover {
+.stage-toolbar .workflow-continue:hover:not(:disabled) {
   background: #3b563b;
   color: #fffefa;
+}
+
+.stage-toolbar .workflow-continue:focus-visible {
+  outline-color: var(--accent);
 }
 
 .workflow-continue span {
@@ -80,7 +140,8 @@
   align-items: baseline;
   flex-wrap: wrap;
   gap: 5px 12px;
-  margin: 14px 0;
+  margin: 0;
+  overflow-wrap: anywhere;
   font-size: 13px;
   color: var(--muted);
 }

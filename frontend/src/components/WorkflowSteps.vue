@@ -3,6 +3,8 @@ const props = defineProps({
   steps: { type: Array, required: true },
   current: { type: Number, required: true },
   completed: { type: Number, required: true },
+  busy: Boolean,
+  activeSteps: { type: Array, required: true },
 })
 const emit = defineEmits(['select'])
 
@@ -12,6 +14,9 @@ const emit = defineEmits(['select'])
  * @returns {string} 展示在步骤名称下方的状态说明
  */
 function stepStatus(index) {
+  if (props.activeSteps[index]) {
+    return '进行中'
+  }
   if (index > props.completed) {
     return props.steps[index].prerequisite
   }
@@ -26,9 +31,13 @@ function stepStatus(index) {
   <nav id="production-steps" class="workflow-steps" aria-label="商品制作步骤" tabindex="-1">
     <ol>
       <li v-for="(step, index) in steps" :key="step.id" :class="{ done: index < completed }">
-        <button type="button" :disabled="index > completed"
-          :aria-current="index === current ? 'step' : undefined" @click="emit('select', index)">
-          <span class="step-marker" aria-hidden="true">{{ index < completed ? '✓' : '0' + (index + 1) }}</span>
+        <button type="button" :disabled="busy || index > completed"
+          :aria-current="index === current ? 'step' : undefined" :aria-busy="activeSteps[index]"
+          @click="emit('select', index)">
+          <span class="step-marker" aria-hidden="true">
+            <span v-if="activeSteps[index]" class="step-spinner"></span>
+            <template v-else>{{ index < completed ? '✓' : '0' + (index + 1) }}</template>
+          </span>
           <strong>{{ step.name }}</strong>
           <small>{{ stepStatus(index) }}</small>
         </button>
@@ -103,6 +112,27 @@ function stepStatus(index) {
 .done .step-marker {
   background: #dfebd7;
   border-color: #a6b99d;
+}
+
+.step-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  animation: step-spin .85s linear infinite;
+}
+
+@keyframes step-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .step-spinner {
+    animation: none;
+  }
 }
 
 .workflow-steps button[aria-current='step'] .step-marker {

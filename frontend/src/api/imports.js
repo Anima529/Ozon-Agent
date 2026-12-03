@@ -46,12 +46,13 @@ export async function prepareSkuAsset(importId, skuId) {
  * @param {string} importId 采集快照 ID
  * @param {string} skuId 选定规格的 ID
  * @param {boolean} prepare 是否执行下载及落盘
+ * @param {AbortSignal} [signal] 离开当前规格时停止接收结果
  * @returns {Promise<object|null>} 素材清单和本地预览地址
  */
-export async function requestMaterialBundle(importId, skuId, prepare) {
+export async function requestMaterialBundle(importId, skuId, prepare, signal) {
   const skuPath = `/api/imports/${encodeURIComponent(importId)}/skus/${encodeURIComponent(skuId)}`
   const bundlePath = `${skuPath}/material-bundle`
-  const response = await fetch(bundlePath, { method: prepare ? 'POST' : 'GET' })
+  const response = await fetch(bundlePath, { method: prepare ? 'POST' : 'GET', signal })
   if (!prepare && response.status === 404) {
     return null
   }
