@@ -3,6 +3,7 @@ package com.ozonagent.generation;
 import com.ozonagent.analysis.model.FactEvidence;
 import com.ozonagent.analysis.model.FactStatus;
 import com.ozonagent.analysis.model.ProductFact;
+import com.ozonagent.generation.controller.ProductGenerationController;
 import com.ozonagent.generation.model.ImageProviderReply;
 import com.ozonagent.generation.model.ImageProviderReply.LookupOutcome;
 import com.ozonagent.generation.model.ImageCrop;
@@ -33,6 +34,10 @@ import com.ozonagent.storage.ImageRenderStore;
 import com.ozonagent.storage.ImportStore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
@@ -44,6 +49,11 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -53,6 +63,14 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class ProductGenerationTest {
     private final ObjectMapper mapper = new ObjectMapper();
@@ -259,6 +277,87 @@ class ProductGenerationTest {
         assertEquals(4, gateway.queries);
         assertEquals(0, gateway.submissions);
         assertArrayEquals(picture, Files.readAllBytes(generation.artifact(importId, sku, version, detail.imageId(), false)));
+    }
+
+    /**
+     * 通过单图 HTTP 入口替换正在查询的请求，核对慢查询、重复点击和过期页面都不能覆盖新图或重复提交。
+     *
+     * @param pendingStatus 原操作处于自动查询或已暂停查询
+     * @param root 测试独享的商品和成图目录
+     * @throws Exception 单图请求、模拟查询或文件检查失败
+     */
+    @ParameterizedTest
+    @EnumSource(value = RenderStatus.class, names = {"WAITING", "UNCONFIRMED"})
+    void resubmitsWhileLookupIsInFlight(RenderStatus pendingStatus, @TempDir Path root) throws Exception {
+        String sku = "selected";
+        ImportStore imports = new ImportStore(root.toString());
+        UUID importId = imports.save("{}".getBytes(StandardCharsets.UTF_8));
+        SkuAssetService assets = new SkuAssetService(imports, new ProductImportService(mapper), new SkuImageDownloader(), mapper);
+        ImagePlanStore plans = new ImagePlanStore(imports, assets, mapper);
+        ImageRenderStore renders = new ImageRenderStore(imports, assets, mapper);
+        ImagePlan image = new ImagePlan("image-1", "DETAIL", "细节", "近景", PlanSourceMode.REFERENCE_GENERATION, "sku", List.of());
+        ProductImagePlan plan = new ProductImagePlan("offer", sku, "坐垫", "model", List.of(image), List.of(), List.of());
+        plans.save(importId, plan);
+        String version = renders.version(plan);
+        Path directory = renders.directory(importId, sku, version, image.imageId());
+        Path original = directory.resolve("model-final");
+        renders.save(original, new StoredImageRender(pendingStatus, "old-key", "model", "原提示词", null, null, 0, null));
+
+        byte[] picture = renderer.png(new BufferedImage(48, 64, BufferedImage.TYPE_INT_RGB));
+        Path asset = assets.assetDirectory(importId, sku);
+        Files.createDirectories(asset);
+        Files.write(asset.resolve("image"), picture);
+        SkuMaterialBundleService bundles = mock(SkuMaterialBundleService.class);
+        SkuAsset source = new SkuAsset("offer", sku, "_skuImage", null, null, 48, 64, "image/png", null);
+        SkuMaterial material = new SkuMaterial("sku", new ProductImageSource(source.sourceField(), null, null), source, null);
+        when(bundles.read(importId, sku)).thenReturn(new SkuMaterialBundle("offer", sku, material, List.of()));
+
+        // 让原查询保持在途，直到新版已被选中，随后模拟供应商才交付旧图。
+        ImageGenerationGateway gateway = mock(ImageGenerationGateway.class);
+        CountDownLatch querying = new CountDownLatch(1);
+        CountDownLatch deliverOriginal = new CountDownLatch(1);
+        when(gateway.lookup("old-key", null)).thenAnswer(call -> {
+            querying.countDown();
+            assertTrue(deliverOriginal.await(10, TimeUnit.SECONDS));
+            return new ImageProviderReply(RenderStatus.BASE_READY, picture, null, null, 0, null);
+        });
+        when(gateway.configuredModel()).thenReturn("model");
+        when(gateway.submit(anyString(), anyString(), anyString(), any(), anyString()))
+                .thenReturn(new ImageProviderReply(RenderStatus.WAITING, null, null, null, 30, "新版等待领取"));
+        ProductGenerationService generation = new ProductGenerationService(plans, renders, assets, bundles,
+                gateway, renderer, new ImageGenerationPrompt(), null);
+        MockMvc http = MockMvcBuilders.standaloneSetup(new ProductGenerationController(generation, null)).build();
+        String url = "/api/imports/" + importId + "/skus/" + sku + "/generation/image-1";
+        String resubmit = url + "/resubmit?version=" + version + "&attemptId=model-final&revisionId=";
+        UUID revisionId = UUID.randomUUID();
+        try (ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<ImageRenderView> lookup = workers.submit(() -> generation.query(importId, sku, version, image.imageId()));
+            try {
+                assertTrue(querying.await(5, TimeUnit.SECONDS));
+                http.perform(post(resubmit + revisionId)).andExpect(status().isOk())
+                        .andExpect(jsonPath("$.attemptId").value(revisionId.toString()));
+                http.perform(post(resubmit + revisionId)).andExpect(status().isOk());
+                http.perform(post(resubmit + UUID.randomUUID())).andExpect(status().isConflict());
+            } finally {
+                deliverOriginal.countDown();
+            }
+            assertEquals(revisionId.toString(), lookup.get(5, TimeUnit.SECONDS).attemptId());
+        }
+        assertEquals(RenderStatus.COMPLETE, renders.read(original).status());
+        Path revision = renders.revisionDirectory(directory, revisionId);
+        StoredImageRender waiting = renders.read(revision);
+        assertEquals(RenderStatus.WAITING, waiting.status());
+        assertNotEquals("old-key", waiting.idempotencyKey());
+        when(gateway.lookup(waiting.idempotencyKey(), null))
+                .thenReturn(new ImageProviderReply(RenderStatus.BASE_READY, picture, null, null, 0, null));
+        renders.save(revision, waiting.update(RenderStatus.WAITING, null, null, 0, waiting.message()));
+        http.perform(post(url + "/query").param("version", version)).andExpect(jsonPath("$.status").value("COMPLETE"));
+        // 确认框打开时看到的新版现已完成，迟到的确认须返回成图。
+        http.perform(post(url + "/resubmit").param("version", version)
+                        .param("attemptId", revisionId.toString()).param("revisionId", UUID.randomUUID().toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("COMPLETE"))
+                .andExpect(jsonPath("$.attemptId").value(revisionId.toString()));
+        verify(gateway).submit(anyString(), anyString(), anyString(), any(), anyString());
     }
 
     /** 验证自由构图、自定义图型和兼顾目标传入生图模板，并沿用有来源的标称规格。 */

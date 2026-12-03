@@ -159,11 +159,28 @@ public class ProductGenerationService {
      */
     public ImageRenderView regenerate(UUID importId, String skuId, String version, String imageId,
                                       String attemptId, UUID revisionId) throws IOException {
-        return advance(importId, skuId, version, imageId, false, false, new RegenerationCommand(attemptId, revisionId));
+        return advance(importId, skuId, version, imageId, false, false, new RegenerationCommand(attemptId, revisionId, false));
     }
 
     /**
-     * 获取单图操作锁，使生成、查询和排版共享同一次有状态的推进。
+     * 用户确认原操作可能仍在计费后，为等待中的图片单独提交新版。原操作已经结束时返回其结果。
+     *
+     * @param importId 当前商品导入记录
+     * @param skuId 当前选定规格
+     * @param version 工作台显示的计划版本
+     * @param imageId 用户选择的计划图
+     * @param attemptId 用户确认替换的原操作
+     * @param revisionId 本次点击的唯一编号，重放时复用
+     * @return 当前单图状态及仍可下载的成图
+     * @throws IOException 素材或版本记录读写失败
+     */
+    public ImageRenderView resubmit(UUID importId, String skuId, String version, String imageId,
+                                    String attemptId, UUID revisionId) throws IOException {
+        return advance(importId, skuId, version, imageId, false, false, new RegenerationCommand(attemptId, revisionId, true));
+    }
+
+    /**
+     * 查询和发布锁定各自的操作版本。另用单图锁串行创建新版，旧版慢查询不会阻塞新版的提交。
      *
      * @param importId 导入记录
      * @param skuId 当前 SKU
@@ -183,13 +200,16 @@ public class ProductGenerationService {
         String imageVersion = edition.imageVersions().getOrDefault(imageId, version);
         Path directory = renders.directory(importId, skuId, imageVersion, imageId);
         Files.createDirectories(directory);
-        try (FileChannel channel = FileChannel.open(directory.resolve("operation.lock"),
+        ImageRevision selected = renders.activeRevision(directory);
+        Path operationDirectory = selected == null ? directory : renders.revisionDirectory(directory, selected.id());
+        Path lockFile = regeneration == null ? operationDirectory.resolve("operation.lock") : directory.resolve("revision.lock");
+        try (FileChannel channel = FileChannel.open(lockFile,
                 StandardOpenOption.CREATE, StandardOpenOption.WRITE); FileLock lock = channel.tryLock()) {
             if (lock != null) {
                 if (regeneration != null) {
                     return startRevision(importId, skuId, plan, image, directory, regeneration);
                 }
-                return execute(importId, skuId, plan, image, directory, replaceLegacy, queryOnly);
+                return execute(importId, skuId, plan, image, directory, selected, replaceLegacy, queryOnly);
             }
         } catch (OverlappingFileLockException busy) {
             // 同一进程内已有操作时，与其他进程持锁的情况共用下面的处理。
@@ -422,21 +442,21 @@ public class ProductGenerationService {
     }
 
     /**
-     * 在单图锁内启动或恢复整图生成。历史任务默认沿原路径继续，用户可单独升级已完成的历史图。
+     * 在已锁定的版本中推进生图。查询期间即便工作台切换了版本，返回的文件也只写回原操作。
      *
      * @param importId 导入记录
      * @param skuId 选定规格
      * @param plan 当前套图计划快照
      * @param image 待处理的单图计划
      * @param directory 当前图片版本目录
+     * @param revision 已锁定的操作版本，首次生成或历史记录为空
      * @param replaceLegacy 用户是否选择升级这张已完成的历史图
      * @param queryOnly 本次是否只查询已保存的操作
      * @return 工作台可展示的最新状态
      * @throws IOException 本地状态、素材或文件保存失败
      */
     private ImageRenderView execute(UUID importId, String skuId, ProductImagePlan plan, ImagePlan image,
-                                    Path directory, boolean replaceLegacy, boolean queryOnly) throws IOException {
-        ImageRevision revision = renders.activeRevision(directory);
+                                    Path directory, ImageRevision revision, boolean replaceLegacy, boolean queryOnly) throws IOException {
         Path modelDirectory = modelDirectory(directory, revision);
         StoredImageRender current = renders.read(modelDirectory);
         if (current != null) {
@@ -487,7 +507,11 @@ public class ProductGenerationService {
         if (!command.attemptId().equals(current.attemptId())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "该图片版本已变化，请重新载入后再生成。");
         }
-        if (!current.canRegenerate()) {
+        // 用户确认期间原操作可能已经完成，此时直接展示结果，避免多发一次付费请求。
+        if (command.replacePending() && !current.status().awaitsProviderResult()) {
+            return current;
+        }
+        if (!current.canRegenerate() || !command.replacePending() && current.status().awaitsProviderResult()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "该图片当前不可重新生成，请先处理原操作。");
         }
         ImageRevision revision = new ImageRevision(command.revisionId(), current.artifactRevision());
@@ -497,9 +521,14 @@ public class ProductGenerationService {
                 corrections.add("- " + issue.location() + " · " + issue.correction());
             }
         }
-        StoredImageRender started = start(importId, skuId, plan, image, directory, revision, corrections);
-        if (started.status() == RenderStatus.BASE_READY) {
-            publishModelImage(operation, started);
+        // 先锁住新版再切换当前版本，防止另一个工作台在首次提交尚未返回时并发领取同一结果。
+        Files.createDirectories(operation);
+        try (FileChannel channel = FileChannel.open(operation.resolve("operation.lock"),
+                StandardOpenOption.CREATE, StandardOpenOption.WRITE); FileLock lock = channel.lock()) {
+            StoredImageRender started = start(importId, skuId, plan, image, directory, revision, corrections);
+            if (started.status() == RenderStatus.BASE_READY) {
+                publishModelImage(operation, started);
+            }
         }
         return readImageView(directory, image.imageId());
     }
@@ -824,7 +853,8 @@ public class ProductGenerationService {
         if (state == null) {
             return new ImageRenderView(id, RenderStatus.NOT_STARTED, 0, null, false, null, null, null, false, null);
         }
-        boolean canRegenerate = state.status() == RenderStatus.COMPLETE || state.status() == RenderStatus.FAILED
+        boolean canRegenerate = state.status().awaitsProviderResult()
+                || state.status() == RenderStatus.COMPLETE || state.status() == RenderStatus.FAILED
                 || state.status() == RenderStatus.NEEDS_REVIEW;
         ImageReviewReport review = null;
         if (quality != null && artifactRevision != null) {
@@ -841,7 +871,8 @@ public class ProductGenerationService {
     /** 单图重生成入口接收的旧版本校验值与新操作编号。 */
     private record RegenerationCommand(
             String attemptId, // 工作台看到的旧操作版本
-            UUID revisionId // 本次点击分配的操作编号
+            UUID revisionId, // 本次点击分配的操作编号
+            boolean replacePending // 用户选择替换仍可能在供应商执行的原操作
     ) {
     }
 

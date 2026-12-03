@@ -73,11 +73,13 @@ export async function requestGeneration(skuPath, imageId, version, layout, model
  * @param {string} version 当前套图版本
  * @param {string} attemptId 用户看到的单图旧操作版本
  * @param {string} revisionId 本次重生成的独立操作编号
+ * @param {boolean} replacePending 用户是否确认另行提交尚在等待结果的原操作
  * @returns {Promise<object>} 新版或已经提交过的版本状态
  */
-export async function requestRegeneration(skuPath, imageId, version, attemptId, revisionId) {
+export async function requestRegeneration(skuPath, imageId, version, attemptId, revisionId, replacePending = false) {
   const query = new URLSearchParams({ version, attemptId, revisionId })
-  const path = `${skuPath}/generation/${encodeURIComponent(imageId)}/regenerate?${query}`
+  const action = replacePending ? 'resubmit' : 'regenerate'
+  const path = `${skuPath}/generation/${encodeURIComponent(imageId)}/${action}?${query}`
   return readGenerationResponse(await fetch(path, { method: 'POST' }))
 }
 

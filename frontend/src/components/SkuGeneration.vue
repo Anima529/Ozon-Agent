@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, shallowReactive, watch } from 'vue'
 import { requestGeneration, requestImageReview, requestRegeneration, streamImageBatch } from '../api/generation.js'
 import SkuImageReview from './SkuImageReview.vue'
 import SkuSetDownload from './SkuSetDownload.vue'
@@ -21,8 +21,9 @@ const readError = ref('')
 const currentTime = ref(Date.now())
 const completed = computed(countComplete)
 const hasReadyImages = computed(hasUnstartedImages)
-const active = reactive(new Map())
-const reviewing = reactive(new Map())
+// 只跟踪映射的增删，保留每批操作对象的身份，以便识别迟到的响应。
+const active = shallowReactive(new Map())
+const reviewing = shallowReactive(new Map())
 const panelConnection = new AbortController()
 const QUERY_TICK_MS = 1000
 const FAILED_QUERY_DELAY_MS = 10_000
@@ -168,8 +169,11 @@ function hasUnstartedImages() {
  * @returns {string} 自动查询或保存的等待说明
  */
 function automaticQueryLabel(imageId) {
-  if (active.get(imageId) === 'QUERY') {
+  if (active.get(imageId)?.action === 'QUERY') {
     return '正在查询原操作'
+  }
+  if (active.get(imageId)?.action === 'REGENERATE') {
+    return '正在提交新请求'
   }
   const seconds = Math.ceil((nextQueryTime(imageId) - currentTime.value) / 1000)
   if (seconds > 0) {
@@ -200,7 +204,7 @@ async function runBatch(action, ids) {
   }
   const pending = new Set()
   const reviewKeys = new Map()
-  const batchId = Symbol(action)
+  const batchId = { action }
   for (const id of ids) {
     if (action === 'REVIEW') {
       const key = reviewKey(id)
@@ -213,7 +217,7 @@ async function runBatch(action, ids) {
       if (active.has(id)) {
         continue
       }
-      active.set(id, action)
+      active.set(id, batchId)
       errors.value[id] = ''
     }
     pending.add(id)
@@ -246,6 +250,10 @@ async function runBatch(action, ids) {
     }
     const id = update.imageId
     if (pending.delete(id) && action !== 'REVIEW') {
+      if (active.get(id) !== batchId) {
+        // 用户已经重新提交，该查询的结果不能清除新版的忙碌状态或覆盖卡片。
+        return
+      }
       active.delete(id)
       if (action === 'QUERY') {
         queryRetryAt.value[id] = Date.now() + (update.error ? FAILED_QUERY_DELAY_MS : QUERY_TICK_MS)
@@ -290,7 +298,7 @@ async function runBatch(action, ids) {
   } catch (error) {
     if (mounted) {
       for (const id of pending) {
-        if (action !== 'REVIEW') {
+        if (active.get(id) === batchId) {
           errors.value[id] = error.message
           queryRetryAt.value[id] = Date.now() + FAILED_QUERY_DELAY_MS
         }
@@ -304,7 +312,9 @@ async function runBatch(action, ids) {
   } finally {
     if (action !== 'REVIEW') {
       for (const id of pending) {
-        active.delete(id)
+        if (active.get(id) === batchId) {
+          active.delete(id)
+        }
       }
     }
     for (const id of reviewKeys.keys()) {
@@ -314,20 +324,47 @@ async function runBatch(action, ids) {
 }
 
 /**
- * 提交当前图片的一次明确返工，响应丢失时只恢复这张图的已保存进度。
+ * 判断卡片上是否应该显示替换原操作的确认提示。
+ *
+ * @param {string} imageId 计划图编号
+ * @returns {boolean} 原请求仍可能被供应商处理时为 true
+ */
+function isAwaitingProvider(imageId) {
+  const status = statuses.value[imageId]?.status
+  return status === 'WAITING' || status === 'UNCONFIRMED'
+}
+
+/**
+ * 判断卡片能否接受一次手动提交。查询进行中仍可用新版本接替，提交期间拦截连点。
+ *
+ * @param {string} imageId 计划图编号
+ * @returns {boolean} 后端允许且该卡片可以接受本次操作时为 true
+ */
+function canSubmitRevision(imageId) {
+  return statuses.value[imageId]?.canRegenerate
+    && (!active.has(imageId) || (isAwaitingProvider(imageId) && active.get(imageId)?.action === 'QUERY'))
+}
+
+/**
+ * 提交当前图片的一次明确返工。替换等待中的请求前说明计费影响，取消时保留原来的查询。
  *
  * @param {string} imageId 要重新生成的计划图编号
  */
 async function regenerateImage(imageId) {
   const current = statuses.value[imageId]
-  if (!current?.canRegenerate || active.has(imageId)) {
+  if (!canSubmitRevision(imageId)) {
     return
   }
-  active.set(imageId, 'REGENERATE')
+  const replacePending = isAwaitingProvider(imageId)
+  if (replacePending && !window.confirm('重新提交这张图？原请求可能仍在生成，两次请求都可能计费。确认后，工作台将跟踪新请求。')) {
+    return
+  }
+  active.set(imageId, { action: 'REGENERATE' })
+  delete queryRetryAt.value[imageId]
   errors.value[imageId] = ''
   try {
     statuses.value[imageId] = await requestRegeneration(
-      props.skuPath, imageId, version.value, current.attemptId, window.crypto.randomUUID(),
+      props.skuPath, imageId, version.value, current.attemptId, window.crypto.randomUUID(), replacePending,
     )
   } catch (error) {
     errors.value[imageId] = error.message
@@ -469,7 +506,7 @@ async function saveImageLayout(image, layout) {
   if (active.has(id)) {
     return
   }
-  active.set(id, 'LAYOUT')
+  active.set(id, { action: 'LAYOUT' })
   errors.value[id] = ''
   try {
     statuses.value[id] = await requestGeneration(props.skuPath, id, version.value, layout)
@@ -558,15 +595,15 @@ onUnmounted(stopSubmitting)
           :disabled="active.has(image.imageId)"
           @click="runBatch('QUERY', [image.imageId])"
         >
-          {{ active.get(image.imageId) === 'QUERY' ? '正在查询原操作' : '再次查询原操作' }}
+          {{ active.get(image.imageId)?.action === 'QUERY' ? '正在查询原操作' : '再次查询原操作' }}
         </button>
         <button
           v-if="statuses[image.imageId]?.canRegenerate"
           type="button"
-          :disabled="active.has(image.imageId)"
+          :disabled="!canSubmitRevision(image.imageId)"
           @click="regenerateImage(image.imageId)"
         >
-          重新生成
+          {{ isAwaitingProvider(image.imageId) ? '重新提交这张图' : '重新生成' }}
         </button>
         <button
           v-if="statuses[image.imageId]?.status === 'COMPLETE' && statuses[image.imageId]?.legacyLayout"

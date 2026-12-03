@@ -124,6 +124,25 @@ public class ProductGenerationController {
     }
 
     /**
+     * 工作台用户确认可能重复计费后，替换尚无确定结果的单图操作。
+     *
+     * @param importId 商品导入记录
+     * @param skuId 当前规格编号
+     * @param imageId 要重新提交的计划图
+     * @param version 当前套图计划版本
+     * @param attemptId 确认提示所对应的原操作版本
+     * @param revisionId 此次点击的幂等操作编号
+     * @return 新版进度，或确认期间原操作已得到的结果
+     * @throws IOException 素材、操作或图片无法读写
+     */
+    @PostMapping("/{imageId}/resubmit")
+    public ImageRenderView resubmit(@PathVariable UUID importId, @PathVariable String skuId,
+                                    @PathVariable String imageId, @RequestParam String version,
+                                    @RequestParam String attemptId, @RequestParam UUID revisionId) throws IOException {
+        return generation.resubmit(importId, skuId, version, imageId, attemptId, revisionId);
+    }
+
+    /**
      * 检查已发布的一个成图版本，默认复用已保存的质检报告。
      *
      * @param importId 导入标识
