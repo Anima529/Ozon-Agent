@@ -68,7 +68,8 @@ class ProductPlanningTest {
     private static final String SKU = "6121371301263";
     private static final String OTHER_SKU = "other-sku";
     private static final String MAIN = """
-            {"type":"MAIN","objective":"突出当前款式","composition":"保留完整商品轮廓，标题置于左侧",
+            {"type":"MAIN","objective":"让买家认出花环款并看到它适合节日餐桌",
+             "composition":"借深色桌景衬出透明杯身，保持花环和杯脚清晰。短标题沿杯身旁的留白排布，材质用较小字号。",
              "sourceMode":"REFERENCE_GENERATION","materialId":"sku",
              "copy":[{"factId":"sku-name","sellingPoint":"花环装饰呼应圣诞餐桌布置","text":"Бокал с рождественским венком"},
                      {"factId":"product-material","text":"Боросиликатное стекло"}]}
@@ -146,6 +147,7 @@ class ProductPlanningTest {
 
         http.perform(post(path))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.images[0].copy[0].text").value("Бокал с рождественским венком"))
                 .andExpect(jsonPath("$.images[0].copy[0].sellingPoint").value("花环装饰呼应圣诞餐桌布置"))
                 .andExpect(jsonPath("$.images[1].copy[0].sellingPoint").value("聚餐时可用来盛酒"))
                 .andExpect(jsonPath("$.images[0].copy[1].text").value("Боросиликатное стекло"))
@@ -156,6 +158,14 @@ class ProductPlanningTest {
         assertFalse(reasoning.requests.getFirst().contains("foreign-quantity"));
         assertTrue(reasoning.requests.get(1).contains("DIMENSION 的文案引用了未知"));
         ProductImagePlan saved = plans.read(importId, SKU);
+        // 从工作台实际保存的首图核对交给生图模型的构图、逐字标题和次级说明。
+        ImagePlan cover = saved.images().getFirst();
+        String imagePrompt = new ImageGenerationPrompt().render(saved.skuName(), cover, saved.facts());
+        assertTrue(imagePrompt.contains(cover.composition()));
+        List<String> promptLines = imagePrompt.stripTrailing().lines().toList();
+        assertEquals(List.of("Бокал с рождественским венком", "Боросиликатное стекло"),
+                promptLines.subList(promptLines.size() - 2, promptLines.size()));
+        assertFalse(imagePrompt.contains("省略附加文案"));
 
         http.perform(post(path)).andExpect(status().isBadGateway());
         assertEquals(saved, plans.read(importId, SKU));
