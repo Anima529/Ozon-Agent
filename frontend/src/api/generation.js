@@ -106,13 +106,13 @@ export async function requestImageReview(skuPath, imageId, version, revision, re
  * @param {string} imageId 单图编号
  * @param {string} version 套图计划版本
  * @param {string} revision 已发布的成图版本
- * @param {number} index 原报告问题序号
- * @param {object} edit 修改前后的两项文字和原报告审核时间
+ * @param {string} issueId 跨编辑和删除保持稳定的问题编号
+ * @param {object} edit 编辑前后的完整意见及原模型报告审核时间
  * @returns {Promise<object>} 保存后的完整报告
  */
-export async function saveReviewIssue(skuPath, imageId, version, revision, index, edit) {
+export async function saveReviewIssue(skuPath, imageId, version, revision, issueId, edit) {
   const query = new URLSearchParams({ version, revision })
-  const path = `${skuPath}/generation/${encodeURIComponent(imageId)}/review/issues/${index}?${query}`
+  const path = `${skuPath}/generation/${encodeURIComponent(imageId)}/review/entries/${encodeURIComponent(issueId)}?${query}`
   const response = await fetch(path, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },

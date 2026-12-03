@@ -327,7 +327,7 @@ onMounted(restorePlan)
             {{ error }}
             <button type="button" :disabled="Boolean(pending)" @click="loadPlan('read')">重新载入已保存计划</button>
           </p>
-          <PlanEditor v-if="editingId === image.imageId" :image="image" :state="result" :busy="Boolean(pending)"
+          <PlanEditor v-if="editingId === image.imageId" :image="image" :type-labels="imageTypeLabels" :state="result" :busy="Boolean(pending)"
             @save="publishEdit(image.imageId, $event)" @cancel="finishEditing" />
           <template v-else>
             <p v-if="image.covers?.length">

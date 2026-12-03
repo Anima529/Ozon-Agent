@@ -7,6 +7,7 @@ import com.ozonagent.generation.model.ImageSetArchive;
 import com.ozonagent.generation.service.ImageSetExportService;
 import com.ozonagent.generation.service.ProductGenerationService;
 import com.ozonagent.quality.dto.ReviewIssueEditRequest;
+import com.ozonagent.quality.dto.ReviewIssueChangeRequest;
 import com.ozonagent.quality.model.ImageReviewReport;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.CacheControl;
@@ -180,6 +181,27 @@ public class ProductGenerationController {
                                             @RequestParam String version, @RequestParam String revision,
                                             @RequestBody ReviewIssueEditRequest edit) throws IOException {
         return generation.editReviewIssue(importId, skuId, version, imageId, revision, index, edit);
+    }
+
+    /**
+     * 按稳定编号补录、修改、删除或恢复一条质检意见。
+     *
+     * @param importId 商品导入标识
+     * @param skuId 选定规格
+     * @param imageId 计划图编号
+     * @param issueId 质检问题编号
+     * @param version 套图计划版本
+     * @param revision 已发布成图版本
+     * @param change 原报告时间及编辑前后的完整意见
+     * @return 对应成图的有效质检报告
+     * @throws IOException 成图或意见读写失败
+     */
+    @PutMapping("/{imageId}/review/entries/{issueId}")
+    public ImageReviewReport changeReviewIssue(@PathVariable UUID importId, @PathVariable String skuId,
+                                               @PathVariable String imageId, @PathVariable String issueId,
+                                               @RequestParam String version, @RequestParam String revision,
+                                               @RequestBody ReviewIssueChangeRequest change) throws IOException {
+        return generation.changeReviewIssue(importId, skuId, version, imageId, revision, issueId, change);
     }
 
     /**

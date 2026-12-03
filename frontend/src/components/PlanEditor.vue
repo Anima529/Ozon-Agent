@@ -3,6 +3,7 @@ import { ref } from 'vue'
 
 const props = defineProps({
   image: { type: Object, required: true },
+  typeLabels: { type: Map, required: true },
   state: { type: Object, required: true },
   busy: { type: Boolean, required: true },
 })
@@ -11,10 +12,36 @@ const row = ref({
   type: props.image.type,
   objective: props.image.objective,
   composition: props.image.composition,
-  covers: (props.image.covers ?? []).join('、'),
+  covers: [...(props.image.covers ?? [])],
   materialId: props.image.materialId,
   copy: (props.image.copy ?? []).map(copyCaption),
 })
+const typeOptions = collectTypeOptions()
+
+/**
+ * 合并标准图型与本套规划已有的自定义名称，让旧计划也能回显并再次选用。
+ * @returns {Map<string, string>} 接口原值和对应的显示名称
+ */
+function collectTypeOptions() {
+  const options = new Map(props.typeLabels)
+  let customCount = 0
+  for (const image of props.state.plan.images) {
+    for (const value of [image.type, ...(image.covers ?? [])]) {
+      if (!options.has(value)) {
+        const knownLabel = props.typeLabels.get(value.toUpperCase())
+        if (knownLabel) {
+          options.set(value, knownLabel)
+        } else if (/\p{Script=Han}/u.test(value) && !/[a-z]/i.test(value)) {
+          options.set(value, value)
+        } else {
+          customCount++
+          options.set(value, `自定义图型 ${customCount}`)
+        }
+      }
+    }
+  }
+  return options
+}
 
 /**
  * 复制本图文案与来源，取消时直接丢弃表单中的副本。
@@ -40,18 +67,12 @@ function submit() {
       sellingPoint: caption.sellingPoint.trim() || null,
     })
   }
-  const covers = []
-  for (const goal of row.value.covers.split('、')) {
-    if (goal.trim()) {
-      covers.push(goal.trim())
-    }
-  }
   emit('save', {
     type: row.value.type,
     objective: row.value.objective,
     composition: row.value.composition,
     materialId: row.value.materialId,
-    covers,
+    covers: [...row.value.covers],
     copy,
   })
 }
@@ -60,8 +81,18 @@ function submit() {
 <template>
   <form class="plan-editor" @submit.prevent="submit">
     <fieldset :disabled="busy">
-      <label>图型<input v-model="row.type" required /></label>
-      <label>兼顾目标（以顿号分隔）<input v-model="row.covers" /></label>
+      <label>图型
+        <select v-model="row.type" required>
+          <option v-for="[value, label] in typeOptions" :key="value" :value="value">{{ label }}</option>
+        </select>
+      </label>
+      <fieldset class="coverage-options">
+        <legend>兼顾目标（可多选）</legend>
+        <label v-for="[value, label] in typeOptions" :key="value">
+          <input v-model="row.covers" type="checkbox" :value="value">
+          {{ label }}
+        </label>
+      </fieldset>
       <label>表达目标<textarea v-model="row.objective" required rows="2"></textarea></label>
       <label>构图与排版<textarea v-model="row.composition" required rows="3"></textarea></label>
       <label>参考素材
@@ -110,7 +141,7 @@ label, .caption-edit {
   gap: .35rem;
   min-width: 0;
 }
-input, textarea, select {
+textarea, select {
   box-sizing: border-box;
   width: 100%;
   padding: .55rem;
@@ -119,6 +150,15 @@ input, textarea, select {
   border: 1px solid #aab8a6;
   border-radius: .35rem;
   background: white;
+}
+.plan-editor .coverage-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem 1rem;
+}
+.coverage-options label {
+  display: inline-flex;
+  align-items: center;
 }
 textarea {
   resize: vertical;

@@ -17,6 +17,7 @@ import com.ozonagent.product.model.SkuMaterialBundle;
 import com.ozonagent.product.service.SkuAssetService;
 import com.ozonagent.product.service.SkuMaterialBundleService;
 import com.ozonagent.quality.dto.ReviewIssueEditRequest;
+import com.ozonagent.quality.dto.ReviewIssueChangeRequest;
 import com.ozonagent.quality.model.ImageReviewIssue;
 import com.ozonagent.quality.model.ImageReviewReport;
 import com.ozonagent.quality.model.ImageReviewStatus;
@@ -315,6 +316,25 @@ public class ProductGenerationService {
                                             String revision, int index, ReviewIssueEditRequest edit) throws IOException {
         Path output = artifact(importId, skuId, version, imageId, false, revision);
         return quality.editIssue(output, index, edit);
+    }
+
+    /**
+     * 定位指定版本的已发布成图，将一条人工意见的变更交给质检模块。
+     *
+     * @param importId 商品导入标识
+     * @param skuId 选定规格
+     * @param version 套图计划版本
+     * @param imageId 计划图编号
+     * @param revision 已发布成图版本
+     * @param issueId 质检问题的稳定编号
+     * @param change 编辑前后的完整意见
+     * @return 当前生效的质检报告
+     * @throws IOException 成图或意见读写失败
+     */
+    public ImageReviewReport changeReviewIssue(UUID importId, String skuId, String version, String imageId,
+                                               String revision, String issueId, ReviewIssueChangeRequest change) throws IOException {
+        Path output = artifact(importId, skuId, version, imageId, false, revision);
+        return quality.changeIssue(output, issueId, change);
     }
 
     /**

@@ -6,6 +6,7 @@ import com.ozonagent.planning.model.PlanCopy;
 import com.ozonagent.planning.model.PlanSourceMode;
 import com.ozonagent.planning.model.ProductImagePlan;
 import com.ozonagent.quality.dto.ReviewIssueEditRequest;
+import com.ozonagent.quality.dto.ReviewIssueChangeRequest;
 import com.ozonagent.quality.model.ImageReviewIssue;
 import com.ozonagent.quality.model.ImageReviewReport;
 import com.ozonagent.quality.model.ImageReviewStatus;
@@ -30,6 +31,74 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ImageQualityServiceTest {
+    /**
+     * 已通过的报告可补录多项问题；重复请求、删除和重新读盘都以同一成图的稳定编号为准。
+     *
+     * @param directory 本次验证的成图目录
+     * @throws IOException 模型原稿或人工意见读写失败
+     */
+    @Test
+    void addsAndDeletesManualFindingsOnPassedReport(@TempDir Path directory) throws IOException {
+        ObjectMapper mapper = new ObjectMapper();
+        StubReasoning reasoning = new StubReasoning(List.of());
+        ImageQualityService quality = new ImageQualityService(reasoning, new ImageRenderStore(null, null, mapper), mapper);
+        Path output = directory.resolve("output.png");
+        Path modelFile = directory.resolve("output.png.review.json");
+        byte[] originalBytes = mapper.writeValueAsBytes(new ImageReviewReport(ImageReviewStatus.PASSED, List.of(), "mock", null, 17));
+        Files.write(modelFile, originalBytes);
+        String first = "manual-00000000-0000-4000-8000-000000000001";
+        String second = "manual-00000000-0000-4000-8000-000000000002";
+        ImageReviewIssue issue = new ImageReviewIssue("VISUAL", "右上角", "引线遮挡吸盘", "向左移动引线");
+        ReviewIssueChangeRequest add = new ReviewIssueChangeRequest(17, null, issue);
+        ImageReviewReport edited = quality.changeIssue(output, first, add);
+        assertEquals(ImageReviewStatus.NEEDS_CHANGES, edited.status());
+        assertEquals(ImageReviewStatus.PASSED, edited.modelStatus());
+        assertEquals(edited, quality.changeIssue(output, first, add));
+        quality.changeIssue(output, second, add);
+        ReviewIssueChangeRequest remove = new ReviewIssueChangeRequest(17, issue, null);
+        quality.changeIssue(output, first, remove);
+        assertEquals(List.of(second), quality.changeIssue(output, first, remove).issueIds());
+        assertEquals(ImageReviewStatus.NEEDS_CHANGES, quality.read(output).status());
+        assertEquals(ImageReviewStatus.PASSED, quality.changeIssue(output, second, remove).status());
+        assertArrayEquals(originalBytes, Files.readAllBytes(modelFile));
+        assertEquals(0, reasoning.calls);
+    }
+
+    /**
+     * 从只保存文字修改的旧记录升级，检验完整字段的并发校对及删除后的原位恢复。
+     *
+     * @param directory 本次验证的成图目录
+     * @throws IOException 无法写入审核样例或人工修改
+     */
+    @Test
+    void editsCategoriesRestoresDeletedOriginalAndReadsLegacyEdits(@TempDir Path directory) throws IOException {
+        ObjectMapper mapper = new ObjectMapper();
+        ImageQualityService quality = new ImageQualityService(new StubReasoning(List.of()), new ImageRenderStore(null, null, mapper), mapper);
+        Path output = directory.resolve("item.png");
+        ImageReviewIssue first = new ImageReviewIssue("FACT", "右侧", "标注不清", "调整引线");
+        ImageReviewIssue second = new ImageReviewIssue("COPY", "标题", "文字裁切", "缩小字号");
+        ImageReviewIssue oldEdit = new ImageReviewIssue("FACT", "右侧", "引线遮挡", "调整引线");
+        ImageReviewIssue updated = new ImageReviewIssue("VISUAL", "右下吸盘", oldEdit.detail(), oldEdit.correction());
+        ImageReviewReport original = new ImageReviewReport(ImageReviewStatus.NEEDS_CHANGES, List.of(first, second), "mock", null, 19);
+        Files.write(directory.resolve("item.png.review.json"), mapper.writeValueAsBytes(original));
+        Files.writeString(directory.resolve("item.png.review-edits.json"),
+                "{\"checkedAt\":19,\"issues\":" + mapper.writeValueAsString(List.of(oldEdit, second)) + "}");
+        assertEquals(List.of("model-0", "model-1"), quality.read(output).issueIds());
+        quality.changeIssue(output, "model-0", new ReviewIssueChangeRequest(19, oldEdit, updated));
+        assertEquals(updated, quality.read(output).issues().getFirst());
+        assertEquals(409, assertThrows(ResponseStatusException.class, () -> quality.changeIssue(output,
+                "model-0", new ReviewIssueChangeRequest(19, oldEdit, null))).getStatusCode().value());
+        assertEquals(List.of("model-1"), quality.changeIssue(output, "model-0",
+                new ReviewIssueChangeRequest(19, updated, null)).issueIds());
+        quality.changeIssue(output, "model-1", new ReviewIssueChangeRequest(19, second, null));
+        assertEquals(ImageReviewStatus.PASSED, quality.read(output).status());
+        quality.changeIssue(output, "model-1", new ReviewIssueChangeRequest(19, null, second));
+        quality.changeIssue(output, "model-0", new ReviewIssueChangeRequest(19, null, first));
+        assertEquals(original, quality.read(output));
+        assertEquals(409, assertThrows(ResponseStatusException.class, () -> quality.changeIssue(output,
+                "model-0", new ReviewIssueChangeRequest(18, first, null))).getStatusCode().value());
+    }
+
     /**
      * 在旧版双问题报告上分别编辑和回退，核对原文件、并发写入和其他成图版本的隔离。
      *
