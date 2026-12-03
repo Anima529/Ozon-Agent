@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { requestGeneration, requestImageReview, requestRegeneration, streamImageBatch } from '../api/generation.js'
 import SkuImageReview from './SkuImageReview.vue'
 import SkuSetDownload from './SkuSetDownload.vue'
@@ -10,6 +10,7 @@ const props = defineProps({
 })
 
 const version = ref('')
+const emit = defineEmits(['reviewed'])
 const statuses = ref({})
 const errors = ref({})
 const renderUpdates = ref({})
@@ -45,6 +46,24 @@ const typeLabels = new Map(Object.entries({
 }))
 let mounted = true
 let queryClock
+
+/** 检查当前计划中的所有成图是否都已生成且通过质检。 */
+function allImagesApproved() {
+  return props.images.length > 0 && props.images.every(image => {
+    const state = statuses.value[image.imageId]
+    return state?.status === 'COMPLETE' && state.review?.status === 'PASSED'
+  })
+}
+
+/**
+ * 将最新成图版本的质检完成情况同步到步骤条。
+ * @param {boolean} approved 全部成图均已通过质检
+ */
+function reportReviewCompletion(approved) {
+  emit('reviewed', approved)
+}
+
+watch(allImagesApproved, reportReviewCompletion, { immediate: true })
 
 /**
  * 统计可以查看和下载的成图。

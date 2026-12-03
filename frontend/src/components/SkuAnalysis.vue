@@ -13,6 +13,7 @@ const props = defineProps({
     required: true,
   },
 })
+const emit = defineEmits(['ready'])
 const result = ref(null)
 const pending = ref(null)
 const error = ref('')
@@ -125,6 +126,8 @@ async function runAnalysis(mode) {
     } else {
       result.value = await requestProductAnalysis(props.importId, props.skuId, mode)
     }
+    // 流式进度只供预览，规划使用成功保存的最终报告。
+    emit('ready', Boolean(result.value?.report?.facts?.length))
   } catch (failure) {
     error.value = failure.message
   } finally {

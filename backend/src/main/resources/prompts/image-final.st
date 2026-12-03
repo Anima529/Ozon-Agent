@@ -9,6 +9,10 @@
 {endif}
 表达目标：{objective}
 构图构想：{composition}
+{if(hasSellingPoints)}
+通过画面展示以下有资料支持的购买理由。中文仅用于指导设计，不印在图上：
+{sellingPoints}
+{endif}
 {if(hasEvidence)}
 本图引用的商品资料（用于准确表现，不作为印刷文字）：
 {evidence}

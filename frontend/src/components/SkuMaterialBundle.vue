@@ -13,6 +13,7 @@ const props = defineProps({
   },
 })
 
+const emit = defineEmits(['ready'])
 const result = ref(null)
 const loading = ref(true)
 const preparing = ref(false)
@@ -43,6 +44,7 @@ function countFailures() {
 async function loadBundle() {
   try {
     result.value = await requestMaterialBundle(props.importId, props.skuId, false)
+    emit('ready', Boolean(bundle.value) && failureCount.value === 0)
   } catch (failure) {
     error.value = failure.message
   } finally {
@@ -56,6 +58,7 @@ async function prepareBundle() {
   error.value = ''
   try {
     result.value = await requestMaterialBundle(props.importId, props.skuId, true)
+    emit('ready', Boolean(bundle.value) && failureCount.value === 0)
   } catch (failure) {
     error.value = failure.message
   } finally {

@@ -9,8 +9,10 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** 从已校验的单图计划渲染图像模型可以一次完成的制图指令。 */
 @Component
@@ -43,7 +45,11 @@ public class ImageGenerationPrompt {
     public String render(String skuName, ImagePlan image, List<ProductFact> facts, List<String> corrections) {
         List<String> copy = new ArrayList<>();
         List<String> evidence = new ArrayList<>();
+        Set<String> sellingPoints = new LinkedHashSet<>();
         for (PlanCopy caption : image.copy()) {
+            if (caption.sellingPoint() != null && !caption.sellingPoint().isBlank()) {
+                sellingPoints.add(caption.sellingPoint());
+            }
             if (caption.text() != null && !caption.text().isBlank()) {
                 copy.add(caption.text());
             }
@@ -67,6 +73,8 @@ public class ImageGenerationPrompt {
                 Map.entry("hasAdditionalGoals", !covers.isEmpty()),
                 Map.entry("objective", image.objective()),
                 Map.entry("composition", image.composition()),
+                Map.entry("hasSellingPoints", !sellingPoints.isEmpty()),
+                Map.entry("sellingPoints", String.join("\n", sellingPoints)),
                 Map.entry("evidence", String.join("\n", evidence)),
                 Map.entry("hasEvidence", !evidence.isEmpty()),
                 Map.entry("approvedCopy", String.join("\n", copy)),

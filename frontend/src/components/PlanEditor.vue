@@ -22,14 +22,23 @@ const row = ref({
  * @returns {object} 可编辑的文案
  */
 function copyCaption(caption) {
-  return { key: crypto.randomUUID(), factId: caption.factId, text: caption.text ?? '' }
+  return {
+    key: crypto.randomUUID(),
+    factId: caption.factId,
+    text: caption.text ?? '',
+    sellingPoint: caption.sellingPoint ?? '',
+  }
 }
 
 /** 提交当前图卡的字段和事实引用。 */
 function submit() {
   const copy = []
   for (const caption of row.value.copy) {
-    copy.push({ factId: caption.factId, text: caption.text })
+    copy.push({
+      factId: caption.factId,
+      text: caption.text,
+      sellingPoint: caption.sellingPoint.trim() || null,
+    })
   }
   const covers = []
   for (const goal of row.value.covers.split('、')) {
@@ -61,18 +70,19 @@ function submit() {
         </select>
       </label>
       <div v-for="(caption, position) in row.copy" :key="caption.key" class="caption-edit">
-        <label>文案 {{ position + 1 }} 的事实来源
+        <label>第 {{ position + 1 }} 条事实来源
           <select v-model="caption.factId" required>
             <option v-for="fact in state.availableFacts" :key="fact.id" :value="fact.id">
               {{ fact.id }} · {{ fact.attribute }} · {{ fact.value?.slice(0, 90) }} {{ fact.unit }}
             </option>
           </select>
         </label>
+        <label>购买理由（中文，可选）<textarea v-model="caption.sellingPoint" rows="2"></textarea></label>
         <label>俄语文案（留空仅引用画面依据）<textarea v-model="caption.text" lang="ru" rows="2"></textarea></label>
-        <button type="button" @click="row.copy.splice(position, 1)">移除此条文案</button>
+        <button type="button" @click="row.copy.splice(position, 1)">移除此条</button>
       </div>
       <button type="button" :disabled="!state.availableFacts.length"
-        @click="row.copy.push(copyCaption({ factId: state.availableFacts[0].id, text: '' }))">添加文案或依据</button>
+        @click="row.copy.push(copyCaption({ factId: state.availableFacts[0].id, text: '' }))">添加卖点、文案或依据</button>
       <div class="actions footer-actions">
         <button type="submit">保存修改</button>
         <button type="button" @click="emit('cancel')">取消</button>

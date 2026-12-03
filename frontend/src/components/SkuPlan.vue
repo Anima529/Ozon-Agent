@@ -20,7 +20,7 @@ const props = defineProps({
 })
 
 const result = ref(null)
-defineEmits(['plan'])
+const emit = defineEmits(['ready', 'reviewed'])
 const pending = ref(null)
 const error = ref('')
 const generationKey = ref(0)
@@ -28,6 +28,7 @@ const editingId = ref(null)
 const actionImageId = ref(null)
 const originals = computed(indexOriginalImages)
 const factsById = computed(indexReferencedFacts)
+const sellingPoints = computed(groupSellingPoints)
 const imageTypeLabels = new Map(Object.entries({
   MAIN: '主图',
   DETAIL: '细节图',
@@ -36,6 +37,27 @@ const imageTypeLabels = new Map(Object.entries({
   DIMENSION: '尺寸图',
   SCENE: '场景图',
 }))
+
+/**
+ * 从当前生效的图卡汇总购买理由；同一理由可关联多张图，编辑或恢复后同步更新。
+ * @returns {Map<string, Map<string, string>>} 中文卖点及其对应图卡的编号和名称
+ */
+function groupSellingPoints() {
+  const points = new Map()
+  for (const [index, image] of (result.value?.plan.images ?? []).entries()) {
+    for (const caption of image.copy ?? []) {
+      if (!caption.sellingPoint) {
+        continue
+      }
+      if (!points.has(caption.sellingPoint)) {
+        points.set(caption.sellingPoint, new Map())
+      }
+      const type = imageTypeLabels.get(image.type) ?? image.type
+      points.get(caption.sellingPoint).set(image.imageId, `第 ${index + 1} 张 · ${type}`)
+    }
+  }
+  return points
+}
 
 /**
  * 建立当前计划内引用的事实索引，使用规划时保存的来源快照。
@@ -101,6 +123,7 @@ async function loadPlan(action) {
   error.value = ''
   try {
     result.value = await requestImagePlan(props.importId, props.skuId, action)
+    emit('ready', Boolean(result.value?.plan?.images?.length))
     finishEditing()
     generationKey.value += 1
   } catch (failure) {
@@ -186,8 +209,19 @@ onMounted(restorePlan)
     </p>
     <template v-if="result">
       <p>{{ result.plan.reasoningModel }} · 已规划 {{ result.plan.images.length }} 张</p>
+      <section class="selling-points">
+        <h4>商品卖点</h4>
+        <ul v-if="sellingPoints.size">
+          <li v-for="[point, images] in sellingPoints" :key="point">
+            <strong>{{ point }}</strong>
+            <a v-for="[imageId, label] in images" :key="imageId" :href="'#plan-' + imageId">{{ label }}</a>
+          </li>
+        </ul>
+        <p v-else>{{ result.plan.omissions.find(entry => ['SELLING_POINT', '卖点图'].includes(entry.type))?.reason
+          || '这份计划没有单列购买理由。' }}</p>
+      </section>
       <div class="plan-grid">
-        <article v-for="(image, index) in result.plan.images" :key="image.imageId" class="planned-image">
+        <article v-for="(image, index) in result.plan.images" :key="image.imageId" :id="'plan-' + image.imageId" class="planned-image">
           <div class="plan-card-title">
             <span aria-hidden="true">{{ String(index + 1).padStart(2, '0') }}</span>
             <h4>{{ imageTypeLabels.get(image.type) ?? image.type }}</h4>
@@ -218,6 +252,7 @@ onMounted(restorePlan)
             </p>
             <ul class="captions">
               <li v-for="(caption, index) in image.copy" :key="index">
+                <p v-if="caption.sellingPoint">卖点 · {{ caption.sellingPoint }}</p>
                 <strong v-if="caption.text" lang="ru">{{ caption.text }}</strong>
                 <details v-if="factsById.has(caption.factId)">
                   <summary>
@@ -249,16 +284,32 @@ onMounted(restorePlan)
       </section>
     </template>
   </section>
-  <SkuGeneration v-if="result" v-show="stage === 'output'" :key="generationKey" :sku-path="result.skuPath" :images="result.plan.images" />
-  <section v-else-if="stage === 'output'" class="work-panel">
-    <h3>套图生成</h3>
-    <p v-if="pending" role="status">正在读取套图计划…</p>
-    <p v-else>生成套图计划后，可在这里查看成图与质检结果。</p>
-    <button type="button" @click="$emit('plan')">前往套图规划 →</button>
-  </section>
+  <SkuGeneration v-if="result" v-show="stage === 'output'" :key="generationKey"
+    :sku-path="result.skuPath" :images="result.plan.images" @reviewed="emit('reviewed', $event)" />
 </template>
 
 <style scoped>
+.selling-points {
+  margin-block: 1rem;
+  padding: 1rem;
+  border-left: 3px solid #55754b;
+  background: #f1f5eb;
+}
+
+.selling-points ul {
+  margin: .5rem 0 0;
+  padding-left: 1.25rem;
+}
+
+.selling-points a {
+  display: inline-block;
+  margin-inline-start: .75rem;
+}
+
+.planned-image {
+  scroll-margin-top: 8rem;
+}
+
 .planning {
   margin-top: 1.75rem;
   border-top: 1px solid #d1dbdc;

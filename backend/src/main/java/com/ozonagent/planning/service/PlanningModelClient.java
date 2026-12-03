@@ -34,7 +34,7 @@ public class PlanningModelClient {
     private static final Pattern OPEN_JSON_FENCE = Pattern.compile("(?i)\\A\\h*```(?:\\h*json)?\\h*\\R");
     private static final Pattern OBJECT_LINE = Pattern.compile("(?m)^\\h*(?=\\{)");
     private static final Set<String> RESPONSE_FIELDS = Set.of("images", "omissions", "imageId", "type", "objective", "composition",
-            "sourceMode", "materialId", "copy", "factId", "text", "reason", "textPlacement", "covers");
+            "sourceMode", "materialId", "copy", "factId", "text", "sellingPoint", "reason", "textPlacement", "covers");
 
     private final NervGateReasoningClient reasoning;
     private final ObjectReader draftReader;

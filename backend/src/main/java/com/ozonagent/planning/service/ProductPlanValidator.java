@@ -88,6 +88,14 @@ public class ProductPlanValidator {
                 throw new IllegalArgumentException("省略说明需要包含图型和原因");
             }
         }
+        boolean hasSellingPoint = images.stream().flatMap(image -> image.copy().stream())
+                .anyMatch(caption -> caption.sellingPoint() != null);
+        boolean explainsOmission = omissions.stream()
+                .anyMatch(entry -> "SELLING_POINT".equalsIgnoreCase(entry.type()) || "卖点图".equals(entry.type()));
+        if (!hasSellingPoint && !explainsOmission) {
+            throw new IllegalArgumentException("请在承载卖点的图片 copy 条目中填写 sellingPoint 并引用 factId；"
+                    + "确无依据时，在 omissions 中用 SELLING_POINT 说明原因");
+        }
         return new PlanDraft(List.copyOf(images), List.copyOf(omissions));
     }
 
@@ -113,7 +121,8 @@ public class ProductPlanValidator {
             if (caption == null || blank(caption.factId()) || !usableFacts.containsKey(caption.factId())) {
                 throw new IllegalArgumentException(image.type() + " 的文案引用了未知或不可用的事实");
             }
-            captions.add(new PlanCopy(caption.factId(), caption.text() == null ? "" : caption.text()));
+            String sellingPoint = blank(caption.sellingPoint()) ? null : caption.sellingPoint().strip();
+            captions.add(new PlanCopy(caption.factId(), caption.text() == null ? "" : caption.text(), sellingPoint));
         }
         List<String> covers = image.covers() == null ? List.of() : image.covers();
         if (covers.stream().anyMatch(this::blank)) {

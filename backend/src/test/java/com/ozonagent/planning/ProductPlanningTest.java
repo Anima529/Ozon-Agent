@@ -3,6 +3,7 @@ package com.ozonagent.planning;
 import com.ozonagent.generation.model.RenderStatus;
 import com.ozonagent.generation.model.StoredImageRender;
 import com.ozonagent.generation.service.ProductGenerationService;
+import com.ozonagent.generation.service.ImageGenerationPrompt;
 import com.ozonagent.storage.ImageRenderStore;
 import com.ozonagent.analysis.model.FactEvidence;
 import com.ozonagent.analysis.model.FactStatus;
@@ -69,7 +70,7 @@ class ProductPlanningTest {
     private static final String MAIN = """
             {"type":"MAIN","objective":"突出当前款式","composition":"保留完整商品轮廓，标题置于左侧",
              "sourceMode":"REFERENCE_GENERATION","materialId":"sku",
-             "copy":[{"factId":"sku-name","text":"Бокал с рождественским венком"},
+             "copy":[{"factId":"sku-name","sellingPoint":"花环装饰呼应圣诞餐桌布置","text":"Бокал с рождественским венком"},
                      {"factId":"product-material","text":"Боросиликатное стекло"}]}
             """;
     private static final String DIMENSION = """
@@ -78,7 +79,7 @@ class ProductPlanningTest {
             """;
     private static final String USE_IMAGES = """
             {"type":"SCENE","objective":"展示餐桌场景","composition":"保持花环杯外观，放在节日餐桌上",
-             "sourceMode":"REFERENCE_GENERATION","materialId":"sku","copy":[{"factId":"product-use","text":"Для праздничной сервировки"}]}
+             "sourceMode":"REFERENCE_GENERATION","materialId":"sku","copy":[{"factId":"product-use","sellingPoint":"聚餐时可用来盛酒","text":"Для праздничной сервировки"}]}
             """;
 
     private final ObjectMapper mapper = new ObjectMapper();
@@ -145,6 +146,8 @@ class ProductPlanningTest {
 
         http.perform(post(path))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.images[0].copy[0].sellingPoint").value("花环装饰呼应圣诞餐桌布置"))
+                .andExpect(jsonPath("$.images[1].copy[0].sellingPoint").value("聚餐时可用来盛酒"))
                 .andExpect(jsonPath("$.images[0].copy[1].text").value("Боросиликатное стекло"))
                 .andExpect(jsonPath("$.facts[1].evidence[0].reference").value("description"))
                 .andExpect(jsonPath("$.omissions[?(@.type == 'DIMENSION')]").isNotEmpty());
@@ -160,7 +163,7 @@ class ProductPlanningTest {
         assertEquals(5, reasoning.requests.size());
 
         PlanEditorState before = plans.editor(importId, SKU);
-        ImagePlan revised = image("组合图", List.of(new PlanCopy("sku-name", "Новый заголовок")));
+        ImagePlan revised = image("组合图", List.of(new PlanCopy("sku-name", "Новый заголовок", "杯身花环点缀节日餐桌")));
         PlanEditRequest edit = new PlanEditRequest(before.revision(), revised);
         String imagePath = path + "/images/" + before.plan().images().getFirst().imageId();
         String body = mapper.writeValueAsString(edit);
@@ -169,7 +172,8 @@ class ProductPlanningTest {
         http.perform(put(imagePath).contentType("application/json").content(body))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.modelOriginal.images[0].type").value("MAIN"));
         http.perform(put(imagePath).contentType("application/json").content(body)).andExpect(status().isConflict());
-        http.perform(get(path)).andExpect(jsonPath("$.images[0].copy[0].text").value("Новый заголовок"));
+        http.perform(get(path)).andExpect(jsonPath("$.images[0].copy[0].text").value("Новый заголовок"))
+                .andExpect(jsonPath("$.images[0].copy[0].sellingPoint").value("杯身花环点缀节日餐桌"));
         PlanEditorState edited = plans.editor(importId, SKU);
         PlanEditRequest broken = new PlanEditRequest(edited.revision(),
                 image("细节", List.of(new PlanCopy("foreign-quantity", "123"))));
@@ -301,7 +305,7 @@ class ProductPlanningTest {
                  "omissions":["省略功能图",null,{"type":"DETAIL","reason":["描述不匹配"]},
                    {"type":"细节图","reason":"局部已经进入主视觉"},
                    {"type":"主视觉","reason":"和已排图冲突"},{"type":"SCENE","reason":"缺少场景依据"},
-                   {"type":"SCENE","reason":"重复说明"}]}
+                   {"type":"SCENE","reason":"重复说明"},{"type":"SELLING_POINT","reason":"缺少款式证据"}]}
                 """;
         StubReasoning reasoning = new StubReasoning(List.of(response));
         PlanningModelClient client = new PlanningModelClient(reasoning, mapper);
@@ -324,7 +328,7 @@ class ProductPlanningTest {
         Set<String> materials = Set.of("sku", "detailImages-0");
         Map<String, ProductFact> facts = validator.eligibleFacts(List.of(size, weight, shared, unavailable), SKU, materials);
         assertFalse(facts.containsKey("absent"));
-        List<PlanCopy> copy = List.of(new PlanCopy(size.id(), "Около 4 × 4 × 4 см"),
+        List<PlanCopy> copy = List.of(new PlanCopy(size.id(), "Около 4 × 4 × 4 см", "合拢后体积小，便于随身携带"),
                 new PlanCopy(weight.id(), "Масса — 210 г"), new PlanCopy(shared.id(), ""));
         ImagePlan design = image("规格与质感", copy);
         PlanDraft plan = validator.validate(new PlanDraft(List.of(design), List.of()), facts, materials);
@@ -336,7 +340,7 @@ class ProductPlanningTest {
     @Test
     void acceptsCustomTypesAndFlexibleCopyCounts() {
         Map<String, ProductFact> ownFacts = planningFacts();
-        List<PlanCopy> functions = List.of(new PlanCopy("unhook", "Снятие крючка"), new PlanCopy("crimp", "Обжим свинцовой полоски"),
+        List<PlanCopy> functions = List.of(new PlanCopy("unhook", "Снятие крючка", "钳口可用于取钩"), new PlanCopy("crimp", "Обжим свинцовой полоски"),
                 new PlanCopy("cut", "Резка лески"), new PlanCopy("weight", "Обжим грузила"), new PlanCopy("lure", "Крепление приманки"));
         List<String> labels = List.of("取鱼钩", "紧铅皮", "剪鱼线", "压铅坠", "挂假饵");
         for (int index = 0; index < functions.size(); index++) {
@@ -361,11 +365,37 @@ class ProductPlanningTest {
     void preservesModelSelectionOfSellingPoints() {
         Map<String, ProductFact> facts = planningFacts();
         facts.put("wreath", picturedFact("wreath", "杯身装饰", "圣诞花环"));
-        PlanCopy decoration = new PlanCopy("wreath", "");
+        PlanCopy decoration = new PlanCopy("wreath", "", "花环点缀节日餐桌");
         PlanCopy material = new PlanCopy("product-material", "Боросиликатное стекло");
         ImagePlan selling = image("SELLING_POINT", List.of(material, decoration));
         assertEquals(selling.copy(), validator.validate(new PlanDraft(List.of(selling), List.of()), facts, Set.of("sku"))
                 .images().getFirst().copy());
+    }
+
+    /** 验证同一张无字图可承载装饰和功能两条卖点，也允许证据不足时说明缺口。 */
+    @Test
+    void supportsIndependentVisualSellingPointsAndExplicitEvidenceGaps() {
+        Map<String, ProductFact> facts = planningFacts();
+        facts.put("fold", picturedFact("fold", "结构", "可折叠收纳"));
+        facts.put("pattern", picturedFact("pattern", "纹样", "金色几何纹样"));
+        List<PlanCopy> points = List.of(
+                new PlanCopy("pattern", "", "金色纹样装点桌面"),
+                new PlanCopy("fold", "", "用后可折叠收纳")
+        );
+        ImagePlan design = image("使用场景", points);
+        PlanDraft checked = validator.validate(new PlanDraft(List.of(design), List.of()), facts, Set.of("sku"));
+        assertEquals(points, checked.images().getFirst().copy());
+        String prompt = new ImageGenerationPrompt()
+                .render("当前款", checked.images().getFirst(), List.copyOf(facts.values()));
+        assertTrue(prompt.contains("金色纹样装点桌面"));
+        assertTrue(prompt.contains("用后可折叠收纳"));
+        assertTrue(prompt.contains("省略附加文案"));
+
+        ImagePlan neutral = image("主视觉", List.of());
+        assertThrows(IllegalArgumentException.class,
+                () -> validator.validate(new PlanDraft(List.of(neutral), List.of()), facts, Set.of("sku")));
+        List<OmittedImageType> gaps = List.of(new OmittedImageType("SELLING_POINT", "仅有商品轮廓，缺少特点依据"));
+        assertEquals(gaps, validator.validate(new PlanDraft(List.of(neutral), gaps), facts, Set.of("sku")).omissions());
     }
 
     /**
